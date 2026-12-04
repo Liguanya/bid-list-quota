@@ -36,9 +36,9 @@ function verify(profKey, target, maxFloat, count, n) {
     errs.push(`投标总价偏差 ${(res.bidTotal - target).toFixed(4)}`);
   }
 
-  // 2. 陪标平均值 = 目标
+  // 2. 参考报价平均值 = 目标
   if (res.pals.length && Math.abs(res.palAvg - target) > 0.02) {
-    errs.push(`陪标均值偏差 ${(res.palAvg - target).toFixed(4)}`);
+    errs.push(`参考报价均值偏差 ${(res.palAvg - target).toFixed(4)}`);
   }
 
   // 3. 每项单价两两不同
@@ -61,16 +61,16 @@ function verify(profKey, target, maxFloat, count, n) {
   if (dupPrice) errs.push(`单价重复项 ${dupPrice}`);
   if (dupRatio) errs.push(`比例重复>2 项数 ${dupRatio}（最大重复 ${maxRatioDup}）`);
 
-  // 4. 每份陪标总价在浮动区间内
+  // 4. 每份参考报价总价在浮动区间内
   const R = maxFloat / 100;
   res.pals.forEach((p, i) => {
     const dev = (p.total - target) / target;
-    if (Math.abs(dev) > R + 0.0002) errs.push(`陪标${i + 1} 浮动 ${(dev * 100).toFixed(3)}% 越界`);
+    if (Math.abs(dev) > R + 0.0002) errs.push(`参考报价${i + 1} 浮动 ${(dev * 100).toFixed(3)}% 越界`);
   });
 
-  // 5. 陪标之间总价互不相同
+  // 5. 参考报价之间总价互不相同
   const ts = new Set(res.palTotals.map(v => v.toFixed(2)));
-  if (ts.size < res.palTotals.length) errs.push(`陪标总价有重复 ${res.palTotals.length - ts.size} 个`);
+  if (ts.size < res.palTotals.length) errs.push(`参考报价总价有重复 ${res.palTotals.length - ts.size} 个`);
 
   // 6. 无负单价
   const neg = res.items.filter((it, i) => res.bid.prices[i] <= 0).length;
@@ -97,7 +97,7 @@ for (const [p, t, f, c, n] of cases) {
   const flag = r.errs.length ? '✗' : '✓';
   if (r.errs.length) allOk = false;
   console.log(
-    `${flag} ${p.padEnd(7)} 目标 ${(t / 10000).toFixed(0)}万 浮动±${f}% 陪标${String(c).padStart(2)}份 清单${String(n).padStart(2)}项 ` +
+    `${flag} ${p.padEnd(7)} 目标 ${(t / 10000).toFixed(0)}万 浮动±${f}% 参考报价${String(c).padStart(2)}份 清单${String(n).padStart(2)}项 ` +
     `| ${String(r.ms).padStart(4)}ms 投标 ${r.res.bidTotal.toFixed(2)} 均值 ${r.res.palAvg.toFixed(2)} ` +
     `| 兜底${r.res.stats.fallback} 修复${r.res.check.fixed}`
   );

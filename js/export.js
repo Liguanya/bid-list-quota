@@ -2,7 +2,7 @@
  * AI 投标赋能平台 · Excel 导出
  * ------------------------------------------------------------
  * 1. exportBid   投标文件（广联达 15 列 + 清单汇总）
- * 2. exportPals  陪标文件（每份一个 sheet）
+ * 2. exportPals  参考报价文件（每份一个 sheet）
  * 3. exportCheck 全部投标文件校对表（单价 + 价差比例逐项对照）
  * ============================================================ */
 (function (global) {
@@ -157,22 +157,22 @@
     XLSX.writeFile(wb, '投标文件_' + res.prof.label + '_' + today() + '.xlsx');
   }
 
-  /* ---------- 导出 2：陪标文件 ---------- */
+  /* ---------- 导出 2：参考报价文件 ---------- */
   function exportPals(res) {
     var XLSX = global.XLSX;
-    if (!res.pals.length) throw new Error('未生成陪标文件');
+    if (!res.pals.length) throw new Error('未生成参考报价文件');
     var wb = XLSX.utils.book_new();
 
     res.pals.forEach(function (pal, k) {
       var gld = buildGldSheet(res.items, pal.prices, true);
       var ws = XLSX.utils.aoa_to_sheet(gld.rows);
       ws['!cols'] = GLD_COLS;
-      var name = '陪标' + String(k + 1).padStart(2, '0');
+      var name = '参考报价' + String(k + 1).padStart(2, '0');
       XLSX.utils.book_append_sheet(wb, ws, name);
     });
 
-    // 附加一张陪标汇总（各份总价一览）
-    var rows = [['陪标序号', '浮动比例(%)', '目标总价(元)', '实际总价(元)', '偏差(元)']];
+    // 附加一张参考报价汇总（各份总价一览）
+    var rows = [['参考报价序号', '浮动比例(%)', '目标总价(元)', '实际总价(元)', '偏差(元)']];
     res.pals.forEach(function (pal, k) {
       rows.push([k + 1, pct(pal.offset), num2(pal.target), num2(pal.total), num2(pal.total - pal.target)]);
     });
@@ -180,9 +180,9 @@
     rows.push(['平均', '', '', num2(res.palAvg), num2(res.palAvg - res.target)]);
     var wsx = XLSX.utils.aoa_to_sheet(rows);
     wsx['!cols'] = [{ wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 12 }];
-    XLSX.utils.book_append_sheet(wb, wsx, '陪标总价一览');
+    XLSX.utils.book_append_sheet(wb, wsx, '参考报价总价一览');
 
-    XLSX.writeFile(wb, '陪标文件_' + res.prof.label + '_' + res.pals.length + '份_' + today() + '.xlsx');
+    XLSX.writeFile(wb, '参考报价文件_' + res.prof.label + '_' + res.pals.length + '份_' + today() + '.xlsx');
   }
 
   /* ---------- 导出 3：全部投标文件校对表 ---------- */
@@ -191,8 +191,8 @@
     var n = res.pals.length;
     var head = ['序号', '项目名称', '投标文件单价'];
     for (var k = 1; k <= n; k++) {
-      head.push('陪标文件' + k + '单价');
-      head.push('陪标文件' + k + '与投标文件价差比例(%)');
+      head.push('参考报价文件' + k + '单价');
+      head.push('参考报价文件' + k + '与投标文件价差比例(%)');
     }
     var rows = [head];
 
@@ -216,8 +216,8 @@
     });
     rows.push(sumLine);
 
-    // 陪标平均行：验证「全部陪标平均值 = 投标总价」
-    var avgLine = ['陪标平均', '平均总价(元)', num2(res.palAvg), '与投标价偏差(%)', pct(res.palAvg / res.bidTotal - 1)];
+    // 参考报价平均行：验证「全部参考报价平均值 = 投标总价」
+    var avgLine = ['参考报价平均', '平均总价(元)', num2(res.palAvg), '与投标价偏差(%)', pct(res.palAvg / res.bidTotal - 1)];
     for (var a2 = 0; a2 < n; a2++) avgLine.push('', '');
     rows.push(avgLine);
 

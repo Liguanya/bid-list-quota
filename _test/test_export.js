@@ -28,7 +28,7 @@ console.log('\n=== 校对表（前 3 行 + 末 2 行）===');
 // 复用 exportCheck 的构造逻辑，仅打印
 const n = res.pals.length;
 const head = ['序号','项目名称','投标文件单价'];
-for (let k=1;k<=n;k++){ head.push('陪标文件'+k+'单价','陪标文件'+k+'与投标文件价差比例'); }
+for (let k=1;k<=n;k++){ head.push('参考报价文件'+k+'单价','参考报价文件'+k+'与投标文件价差比例'); }
 console.log(JSON.stringify(head));
 res.items.slice(0,3).forEach((it,i)=>{
   const base = res.bid.prices[i];
@@ -41,6 +41,6 @@ res.pals.forEach(p=>{ sumLine.push(Math.round(p.total*100)/100); sumLine.push(Ma
 console.log(JSON.stringify(sumLine));
 
 console.log('\n=== 校验 ===');
-console.log('目标', res.target, '投标合计', res.bidTotal, '陪标均值', res.palAvg);
-console.log('陪标总价', res.palTotals.join(', '));
+console.log('目标', res.target, '投标合计', res.bidTotal, '参考报价均值', res.palAvg);
+console.log('参考报价总价', res.palTotals.join(', '));
 console.log('12位编码', res.items.map(it=>it.code12).join(' | '));

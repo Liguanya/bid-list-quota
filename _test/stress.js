@@ -74,10 +74,10 @@ for (let iter = 0; iter < 60; iter++) {
   const R = maxFloat / 100;
   res.pals.forEach((x, i) => {
     const dev = (x.total - target) / target;
-    if (Math.abs(dev) > R + 0.0005) errs.push(`陪标${i + 1}越界${(dev * 100).toFixed(2)}%`);
+    if (Math.abs(dev) > R + 0.0005) errs.push(`参考报价${i + 1}越界${(dev * 100).toFixed(2)}%`);
   });
   const ts = new Set(res.palTotals.map(v => v.toFixed(2)));
-  if (ts.size < res.palTotals.length) errs.push(`陪标总价重复${res.palTotals.length - ts.size}`);
+  if (ts.size < res.palTotals.length) errs.push(`参考报价总价重复${res.palTotals.length - ts.size}`);
 
   if (errs.length) { fail++; fails.push(`[${p}] n=${n} 目标${target} ±${maxFloat}% ×${count} → ${errs.join('; ')}`); }
   else pass++;

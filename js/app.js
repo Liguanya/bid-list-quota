@@ -95,7 +95,7 @@
     if (!raw.trim()) { alert('请先粘贴清单数据（A–F 六列）'); return; }
     if (!isFinite(target) || target <= 0) { alert('请输入有效的该专业总造价'); $('inpTarget').focus(); return; }
     if (!isFinite(maxFloat) || maxFloat <= 0) { alert('请输入有效的价格浮动比例上限'); $('inpFloat').focus(); return; }
-    if (!isFinite(count) || count < 1 || count > 50) { alert('陪标文件数量需在 1–50 之间'); $('inpCount').focus(); return; }
+    if (!isFinite(count) || count < 1 || count > 50) { alert('参考报价文件数量需在 1–50 之间'); $('inpCount').focus(); return; }
 
     var rows = parsePaste(raw);
     if (!rows.length) { alert('未识别到有效数据行，请检查粘贴内容是否为 Tab 分隔的 6 列'); return; }
@@ -131,8 +131,8 @@
       { k: '清单项数', v: s.count + ' <small>项</small>' },
       { k: '输入总造价', v: fmt(res.target) + ' <small>元</small>' },
       { k: '投标文件合计', v: fmt(res.bidTotal) + ' <small>元</small>', cls: Math.abs(diff) < 0.05 ? 'ok' : 'bad' },
-      { k: '陪标份数', v: s.palCount + ' <small>份</small>' },
-      { k: '陪标平均总价', v: fmt(res.palAvg) + ' <small>元</small>', cls: Math.abs(palDev) < 0.05 ? 'ok' : 'bad' },
+      { k: '参考报价份数', v: s.palCount + ' <small>份</small>' },
+      { k: '参考报价平均总价', v: fmt(res.palAvg) + ' <small>元</small>', cls: Math.abs(palDev) < 0.05 ? 'ok' : 'bad' },
       { k: '浮动区间', v: '±' + s.maxFloat + ' <small>%</small>' },
       { k: '精确匹配', v: s.code9 + ' <small>项</small>' },
       { k: '补项兜底', v: s.fallback + ' <small>项</small>', cls: s.fallback > 0 ? 'warn' : 'ok' }
