@@ -1,0 +1,546 @@
+/* ============================================================
+ * AI 投标赋能平台 · 核心算法
+ * ------------------------------------------------------------
+ * 1. 规格提取与基准综合单价计算
+ * 2. 投标报价生成（总价反推，各项系数各异）
+ * 3. 陪标文件批量生成（浮动区间内、均值回归、两两不同）
+ * 4. 约束校验与收敛修正
+ * 5. 尾差调整（合计精确吻合输入总价）
+ * ============================================================ */
+(function (global) {
+  'use strict';
+
+  var D = global.BID_DATA;
+
+  /* ---------------- 数值工具 ---------------- */
+  var MIN_PRICE = 0.01; // 综合单价下限（0.01 元）
+  function r2(x) { return Math.round((x + Number.EPSILON) * 100) / 100; }
+  function r4(x) { return Math.round((x + Number.EPSILON) * 10000) / 10000; }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function sum(arr) { var s = 0; for (var i = 0; i < arr.length; i++) s += arr[i]; return s; }
+
+  /* ---------------- 规格提取 ---------------- */
+  // 从「项目名称 + 项目特征」里抽取规格数值
+  function extractSpec(text, sp) {
+    if (!text) return null;
+    var t = String(text).replace(/[（(]/g, ' ').replace(/[）)]/g, ' ');
+    var m;
+    if (sp === 'DN') {
+      m = t.match(/(?:DN|De|de|Φ|φ|Ø|直径)\s*[-]?\s*(\d+(?:\.\d+)?)/i);
+      if (m) return parseFloat(m[1]);
+      m = t.match(/(\d+(?:\.\d+)?)\s*(?:mm)?\s*(?:×|x|X)\s*\d/);
+      if (m) return parseFloat(m[1]);
+      m = t.match(/(\d{2,4})/);
+      if (m) return parseFloat(m[1]);
+      return null;
+    }
+    if (sp === 'T') {
+      m = t.match(/(?:δ|厚度|板厚)\s*[:：]?\s*(\d+(?:\.\d+)?)/);
+      if (m) return parseFloat(m[1]);
+      m = t.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:厚)?/i);
+      if (m) return parseFloat(m[1]);
+      return null;
+    }
+    if (sp === 'S') {
+      m = t.match(/(\d+(?:\.\d+)?)\s*(?:mm2|mm²|平方毫米)/i);
+      if (m) return parseFloat(m[1]);
+      m = t.match(/(\d+(?:\.\d+)?)\s*[×xX]\s*(\d+(?:\.\d+)?)/);
+      if (m) return parseFloat(m[1]);
+      m = t.match(/(\d+(?:\.\d+)?)/);
+      if (m) return parseFloat(m[1]);
+      return null;
+    }
+    if (sp === 'W') {
+      m = t.match(/(\d+)\s*[×xX]\s*(\d+)/);
+      if (m) return Math.max(parseFloat(m[1]), parseFloat(m[2]));
+      m = t.match(/(?:宽|W)\s*[:：]?\s*(\d+)/i);
+      if (m) return parseFloat(m[1]);
+      m = t.match(/(\d{2,4})/);
+      if (m) return parseFloat(m[1]);
+      return null;
+    }
+    if (sp === 'A') {
+      m = t.match(/(\d+(?:\.\d+)?)\s*A\b/i) || t.match(/(\d{2,4})\s*A/);
+      if (m) return parseFloat(m[1]);
+      return null;
+    }
+    if (sp === 'kVA') {
+      m = t.match(/(\d+(?:\.\d+)?)\s*kVA/i);
+      if (m) return parseFloat(m[1]);
+      return null;
+    }
+    return null;
+  }
+
+  /* ---------------- 档位取值 ---------------- */
+  // 在档位表中取「不超过规格的最大档」，无规格时取中位档
+  function pickPrice(tbl, spec) {
+    if (!tbl) return 0;
+    if (tbl.def != null) return tbl.def;
+    var keys = Object.keys(tbl).map(Number).filter(function (k) { return !isNaN(k); }).sort(function (a, b) { return a - b; });
+    if (!keys.length) return 0;
+    if (spec == null || isNaN(spec)) return tbl[keys[Math.floor(keys.length / 2)]];
+    var best = keys[0];
+    for (var i = 0; i < keys.length; i++) {
+      if (keys[i] <= spec * 1.0001) best = keys[i];
+    }
+    // 规格超出最大档时，按最大档并做线性外推（上限 1.6 倍）
+    var last = keys[keys.length - 1];
+    if (spec > last) {
+      var ratio = Math.min(spec / last, 1.6);
+      return tbl[last] * Math.pow(ratio, 0.85);
+    }
+    return tbl[best];
+  }
+
+  /* ---------------- 规则匹配 ---------------- */
+  function normCode(code) {
+    return String(code || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+  }
+
+  function matchRule(item, prof) {
+    var c = normCode(item.code);
+    if (!c) c = normCode(item.name);
+    // 1. 前 9 位精确
+    if (c.length >= 9) {
+      var k9 = c.slice(0, 9);
+      if (prof.codes[k9]) return { rule: prof.codes[k9], hit: 'code9' };
+    }
+    // 2. 前 6 位章节
+    if (c.length >= 6) {
+      var k6 = c.slice(0, 6);
+      if (prof.chapter && prof.chapter[k6] != null) {
+        return { rule: { n: item.name, u: item.unit, q: '—', p: { def: prof.chapter[k6] } }, hit: 'chapter' };
+      }
+    }
+    // 3. 名称关键词
+    var txt = (item.name || '') + ' ' + (item.feature || '');
+    if (prof.kw) {
+      for (var i = 0; i < prof.kw.length; i++) {
+        if (prof.kw[i].re.test(txt)) return { rule: prof.kw[i], hit: 'kw' };
+      }
+    }
+    return { rule: null, hit: 'none' };
+  }
+
+  function unitDefault(unit) {
+    var u = String(unit || '').trim();
+    var m = D.UNIT_DEFAULT[u];
+    if (m != null) return m;
+    // 兼容 10m / 100m / m2 写法
+    if (/^10/.test(u)) return (D.UNIT_DEFAULT[u.slice(2)] || 120) * 10;
+    if (/^100/.test(u)) return (D.UNIT_DEFAULT[u.slice(3)] || 120) * 100;
+    return 120;
+  }
+
+  /* ---------------- 单项基准价 ---------------- */
+  function priceItem(item, prof) {
+    var mr = matchRule(item, prof);
+    var price = 0, quota = '', quotaName = '', hit = mr.hit;
+    if (mr.rule) {
+      var spec = extractSpec((item.name || '') + ' ' + (item.feature || ''), mr.rule.sp);
+      price = pickPrice(mr.rule.p, spec);
+      quota = mr.rule.q || '';
+      quotaName = mr.rule.n || item.name;
+    }
+    if (!price || price <= 0) {
+      price = unitDefault(item.unit);
+      quota = quota || 'A-补项';
+      quotaName = quotaName || (item.name + '（补项）');
+      hit = 'fallback';
+    }
+    // 特征修正：材质/品牌/工艺关键词对价格的微调
+    var f = featureFactor(item.feature);
+    return { price: price * f, quota: quota, quotaName: quotaName, hit: hit, factor: f };
+  }
+
+  function featureFactor(feat) {
+    if (!feat) return 1;
+    var t = String(feat);
+    var f = 1;
+    if (/进口|合资/.test(t)) f *= 1.25;
+    if (/不锈钢|铜/.test(t)) f *= 1.15;
+    if (/防爆/.test(t)) f *= 1.35;
+    if (/防腐|衬塑|衬胶/.test(t)) f *= 1.12;
+    if (/保温|绝热/.test(t)) f *= 1.08;
+    if (/高空|超高/.test(t)) f *= 1.10;
+    if (/暗装|埋地/.test(t)) f *= 1.05;
+    return f;
+  }
+
+  /* ---------------- 清单解析 ---------------- */
+  // 输入 6 列：序号 编码 名称 特征 单位 工程量
+  function parseRows(rows, prof) {
+    var items = [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (!r) continue;
+      var name = String(r[2] || '').trim();
+      var qty = parseFloat(String(r[5] || '').replace(/[,，\s]/g, ''));
+      if (!name) continue;
+      if (!isFinite(qty)) qty = 0;
+      // 跳过分组标题行：无编码、无单位、无工程量、名称不含数字
+      var code = String(r[1] || '').trim();
+      var unit = String(r[4] || '').trim();
+      if (!code && !unit && !qty && !/\d/.test(name)) continue;
+      var it = {
+        seq: String(r[0] || '').trim() || String(items.length + 1),
+        code: code,
+        name: name,
+        feature: String(r[3] || '').trim(),
+        unit: unit || '项',
+        qty: qty
+      };
+      var p = priceItem(it, prof);
+      it.basePrice = r4(p.price);
+      it.quota = p.quota;
+      it.quotaName = p.quotaName;
+      it.hit = p.hit;
+      it.baseAmt = r2(it.qty * it.basePrice);
+      items.push(it);
+    }
+    return items;
+  }
+
+  /* ---------------- 尾差调整 ---------------- */
+  // 把差额分摊到「工程量最小的 3 项」：这些项单价最灵敏，4 位小数足以精确命中 0.01 元
+  function fitTotal(prices, items, target) {
+    function calc() {
+      var t = 0;
+      for (var i = 0; i < items.length; i++) t += r2(items[i].qty * prices[i]);
+      return r2(t);
+    }
+    var total = calc();
+    var diff = r2(target - total);
+    var guard = 0;
+    var order = items.map(function (it, i) { return { i: i, q: it.qty }; })
+      .filter(function (x) { return x.q > 0; })
+      .sort(function (a, b) { return a.q - b.q; })
+      .slice(0, 3).map(function (x) { return x.i; });
+    if (!order.length) return total;
+
+    while (Math.abs(diff) >= 0.005 && guard++ < 300) {
+      var share = diff / order.length;
+      for (var m = 0; m < order.length; m++) {
+        var idx = order[m];
+        var np = r4(prices[idx] + share / items[idx].qty);
+        if (np <= 0) np = 0.0001;
+        prices[idx] = np;
+      }
+      total = calc();
+      diff = r2(target - total);
+    }
+    // 兜底：大工程量场景下 4 位单价无法命中分位，用 6 位精度单点补偿
+    if (Math.abs(diff) >= 0.005) {
+      var last = order[0];
+      var v6 = prices[last] + diff / items[last].qty;
+      if (v6 > 0) prices[last] = Math.round(v6 * 1e6) / 1e6;
+      total = calc();
+    }
+    return total;
+  }
+
+  /* ---------------- 投标报价 ---------------- */
+  // 总价反推：基准价 × 总体系数 × 各项随机扰动，再归一化到目标总价
+  function buildBid(items, target, opt) {
+    opt = opt || {};
+    var jitter = opt.jitter != null ? opt.jitter : 0.035; // 投标各项系数离散度 ±3.5%
+    var base = items.map(function (it) { return it.basePrice; });
+    var baseTotal = 0;
+    for (var i = 0; i < items.length; i++) baseTotal += items[i].qty * base[i];
+    if (baseTotal <= 0) baseTotal = 1;
+
+    var k = target / baseTotal;           // 总体系数（对基准价的整体上浮/下浮）
+    var prices = items.map(function (it, i) {
+      return base[i] * k * (1 + rnd(-jitter, jitter));
+    });
+    // 归一化到目标总价
+    var s = 0;
+    for (var j = 0; j < items.length; j++) s += items[j].qty * prices[j];
+    if (s > 0) { var f = target / s; prices = prices.map(function (p) { return p * f; }); }
+
+    // 二次扰动（避免归一化把所有项拉回同一系数）
+    prices = prices.map(function (p) { return p * (1 + rnd(-jitter * 0.35, jitter * 0.35)); });
+    s = 0;
+    for (var m = 0; m < items.length; m++) s += items[m].qty * prices[m];
+    if (s > 0) { var f2 = target / s; prices = prices.map(function (p) { return p * f2; }); }
+
+    prices = prices.map(function (p) { return p < MIN_PRICE ? MIN_PRICE : r4(p); });
+    var total = fitTotal(prices, items, target);
+
+    return {
+      prices: prices,
+      total: total,
+      k: k,
+      baseTotal: baseTotal
+    };
+  }
+
+  /* ---------------- 陪标浮动系数 ---------------- */
+  // 生成 n 个互不相同、和为 0、落在 [-R, R] 的偏移量
+  function makeOffsets(n, R) {
+    if (n <= 0) return [];
+    if (n === 1) return [0];
+    var gap = Math.max(R * 0.06, 0.002); // 相邻偏移最小间距
+    for (var tries = 0; tries < 300; tries++) {
+      var a = [];
+      for (var i = 0; i < n; i++) a.push(rnd(-R, R));
+      var mean = sum(a) / n;
+      a = a.map(function (x) { return x - mean; });
+      // 减去均值后最大绝对值可能略小于 R，仍在区间内
+      var ok = a.every(function (x) { return Math.abs(x) <= R + 1e-9; });
+      if (!ok) continue;
+      var sorted = a.slice().sort(function (x, y) { return x - y; });
+      var distinct = true;
+      for (var t = 1; t < sorted.length; t++) {
+        if (sorted[t] - sorted[t - 1] < gap) { distinct = false; break; }
+      }
+      if (distinct) return stretch(a, R);
+    }
+    // 兜底：等距分布，再打乱
+    var b = [];
+    for (var q = 0; q < n; q++) b.push(-R + (2 * R) * (q + 0.5) / n);
+    var mu = sum(b) / n;
+    b = b.map(function (x) { return x - mu; });
+    for (var z = b.length - 1; z > 0; z--) {
+      var r = Math.floor(Math.random() * (z + 1));
+      var tmp = b[z]; b[z] = b[r]; b[r] = tmp;
+    }
+    return b;
+  }
+
+  // 把偏移量按比例铺开，尽量占满 [-R, R] 区间（中心仍为 0，均值保持）
+  function stretch(a, R) {
+    if (a.length < 2) return a;
+    var mn = Math.min.apply(null, a), mx = Math.max.apply(null, a);
+    if (!(mx > mn)) return a;
+    var target = 0.92 * R;              // 留 8% 余量，避免浮点越界
+    var peak = Math.max(Math.abs(mn), Math.abs(mx));
+    if (peak < 1e-9) return a;
+    var scale = target / peak;          // 按最大绝对值缩放，保证两侧都不越界
+    var out = a.map(function (x) { return x * scale; });
+    var mu = sum(out) / out.length;      // 缩放在中心化后仍应≈0，做一次校正
+    return out.map(function (x) { return x - mu; });
+  }
+
+  /* ---------------- 陪标生成 ---------------- */
+  function buildPals(bidPrices, items, target, maxFloat, n, opt) {
+    opt = opt || {};
+    var innerJitter = opt.innerJitter != null ? opt.innerJitter : 0.018; // 陪标内各项 ±1.8%
+    var offsets = makeOffsets(n, maxFloat);
+    var pals0Len = offsets.length;
+    var pals = [];
+
+    for (var k = 0; k < offsets.length; k++) {
+      var r = offsets[k];
+      var Tk = target * (1 + r);
+      var needSpan = (pals0Len + 1) * 0.013; // 保证 0.01 元分辨率下能摆开全部价格
+      var prices = bidPrices.map(function (p) {
+        var amp = Math.max(p * innerJitter, needSpan / 2);
+        var v = p + rnd(-amp, amp);
+        return v > 0.01 ? v : 0.01;
+      });
+      var s = 0;
+      for (var i = 0; i < items.length; i++) s += items[i].qty * prices[i];
+      if (s > 0) {
+        var f = Tk / s;
+        prices = prices.map(function (p) { return p * f; });
+      }
+      prices = prices.map(r4);
+      var total = fitTotal(prices, items, Tk);
+      pals.push({ idx: k + 1, offset: r, target: Tk, prices: prices, total: total });
+    }
+    return pals;
+  }
+
+  /* ---------------- 约束校验与修正 ---------------- */
+  // 约束：
+  //   A. 同一清单项在「投标 + 全部陪标」中的单价两两不同（0.01 元分辨率）
+  //   B. 同一清单项的浮动比例（相对投标价）量化到 0.01% 后，同一数值最多出现 2 次
+  //
+  // 做法：逐项扫描，对违反约束的陪标单价以 0.01 元为步长向上微调，
+  //       直到同时满足 A、B；随后用 fitTotal 把该份总价拉回目标值，多轮迭代收敛。
+
+  function enforce(pals, bid, items) {
+    var fixed = 0;
+    for (var i = 0; i < items.length; i++) {
+      var base = bid.prices[i];
+      if (!(base > 0)) continue;
+
+      var usedPrice = {};
+      usedPrice[r2(base).toFixed(2)] = 1;
+      var usedRatio = {};
+      usedRatio[0] = 1;
+
+      for (var k = 0; k < pals.length; k++) {
+        var p = pals[k].prices[i];
+        var slot = null;
+        // 由近及远搜索最近的可用档位（0.01 元为步长，上下双向）
+        for (var d = 0; d <= 80; d++) {
+          var cand = [r4(p + d * 0.01)];
+          if (d > 0) cand.push(r4(p - d * 0.01));
+          for (var c = 0; c < cand.length; c++) {
+            var cv = cand[c];
+            if (cv <= 0) continue;
+            var cpk = r2(cv).toFixed(2);
+            var crk = Math.round((cv / base - 1) * 10000);
+            if (!usedPrice[cpk] && (usedRatio[crk] || 0) < 2) { slot = cv; break; }
+          }
+          if (slot != null) break;
+        }
+        if (slot == null) slot = r4(p + 0.01);
+        usedPrice[r2(slot).toFixed(2)] = 1;
+        var rk2 = Math.round((slot / base - 1) * 10000);
+        usedRatio[rk2] = (usedRatio[rk2] || 0) + 1;
+        if (slot !== pals[k].prices[i]) { pals[k].prices[i] = slot; fixed++; }
+      }
+    }
+    return fixed;
+  }
+
+  function palTotal(pal, items) {
+    var t = 0;
+    for (var j = 0; j < items.length; j++) t += r2(items[j].qty * pal.prices[j]);
+    return r2(t);
+  }
+
+  function checkAndFix(bid, pals, items, target) {
+    var report = { fixed: 0, remain: [] };
+    for (var round = 0; round < 8; round++) {
+      var f = enforce(pals, bid, items);
+      report.fixed += f;
+      // 每份把总价拉回目标（微调工程量最小项）
+      for (var k = 0; k < pals.length; k++) {
+        pals[k].total = fitTotal(pals[k].prices, items, pals[k].target);
+      }
+      if (f === 0) break;
+    }
+
+    // 最终检查
+    for (var ii = 0; ii < items.length; ii++) {
+      var bb = bid.prices[ii];
+      var arr = pals.map(function (p) { return p.prices[ii]; });
+      var cnt = {};
+      arr.forEach(function (v) { var kk = r2(v).toFixed(2); cnt[kk] = (cnt[kk] || 0) + 1; });
+      if (cnt[r2(bb).toFixed(2)]) cnt[r2(bb).toFixed(2)] += 1;
+      var rc = {};
+      arr.forEach(function (v) { var rk = Math.round((v / bb - 1) * 10000); rc[rk] = (rc[rk] || 0) + 1; });
+      rc[0] = (rc[0] || 0) + 1;
+      var maxDup = 0, maxRatioDup = 0;
+      Object.keys(cnt).forEach(function (k) { maxDup = Math.max(maxDup, cnt[k]); });
+      Object.keys(rc).forEach(function (k) { maxRatioDup = Math.max(maxRatioDup, rc[k]); });
+      if (maxDup > 1 || maxRatioDup > 2) {
+        report.remain.push({ index: ii, name: items[ii].name, maxDup: maxDup, maxRatioDup: maxRatioDup });
+      }
+    }
+    return report;
+  }
+
+  /* ---------------- 主流程 ---------------- */
+  function generate(rows, profKey, opts) {
+    var prof = D.PROFS[profKey];
+    if (!prof) throw new Error('未知专业：' + profKey);
+
+    var target = parseFloat(opts.target);
+    if (!isFinite(target) || target <= 0) throw new Error('请输入有效的专业总造价');
+
+    var maxFloatPct = parseFloat(opts.maxFloat);
+    if (!isFinite(maxFloatPct) || maxFloatPct <= 0) throw new Error('请输入有效的浮动比例上限');
+    if (maxFloatPct > 30) maxFloatPct = 30;
+    var R = maxFloatPct / 100;
+
+    var n = parseInt(opts.count, 10);
+    if (!isFinite(n) || n < 1) n = 1;
+    if (n > 50) n = 50;
+
+    var items = parseRows(rows, prof);
+    if (!items.length) throw new Error('未识别到有效清单行，请检查粘贴内容');
+    var zeroQty = items.filter(function (it) { return !(it.qty > 0); });
+    if (zeroQty.length === items.length) throw new Error('全部清单工程量均为 0，无法组价');
+
+    // 可行性校验：综合单价最低 0.01 元，清单本身存在理论最低总价
+    var minTotal = 0, baseSum = 0;
+    for (var mi = 0; mi < items.length; mi++) {
+      minTotal += items[mi].qty * MIN_PRICE;
+      baseSum += items[mi].qty * items[mi].basePrice;
+    }
+    minTotal = r2(minTotal);
+    if (target < minTotal) {
+      throw new Error('输入总造价 ' + target + ' 元低于本清单的理论最低价合计 ' + minTotal +
+        ' 元（按综合单价下限 0.01 元计），请核对清单工程量或总价是否填错');
+    }
+    var kEst = baseSum > 0 ? target / baseSum : 0;
+
+    var bid = buildBid(items, target, opts);
+    var pals = null, check = null;
+    // 约束收敛失败时整体重采，最多 5 轮；正常 1 轮即通过
+    for (var attempt = 0; attempt < 5; attempt++) {
+      pals = buildPals(bid.prices, items, target, R, n, opts);
+      check = checkAndFix(bid, pals, items, target);
+      if (!check.remain.length) break;
+    }
+
+    // 汇总校验
+    var bidTotal = 0;
+    for (var i = 0; i < items.length; i++) bidTotal += r2(items[i].qty * bid.prices[i]);
+    bidTotal = r2(bidTotal);
+
+    var palTotals = pals.map(function (p) {
+      var t = 0;
+      for (var j = 0; j < items.length; j++) t += r2(items[j].qty * p.prices[j]);
+      return r2(t);
+    });
+    var palAvg = pals.length ? r2(sum(palTotals) / pals.length) : 0;
+
+    // 每项的浮动比例范围
+    var ratioRange = items.map(function (it, idx) {
+      var rs = pals.map(function (p) { return p.prices[idx] / bid.prices[idx] - 1; });
+      return {
+        min: rs.length ? Math.min.apply(null, rs) : 0,
+        max: rs.length ? Math.max.apply(null, rs) : 0
+      };
+    });
+
+    return {
+      prof: prof, profKey: profKey,
+      items: items, bid: bid, pals: pals,
+      bidTotal: bidTotal,
+      target: r2(target),
+      palTotals: palTotals,
+      palAvg: palAvg,
+      ratioRange: ratioRange,
+      check: check,
+      stats: {
+        count: items.length,
+        palCount: pals.length,
+        baseTotal: r2(bid.baseTotal),
+        k: bid.k,
+        fallback: items.filter(function (it) { return it.hit === 'fallback'; }).length,
+        code9: items.filter(function (it) { return it.hit === 'code9'; }).length,
+        chapter: items.filter(function (it) { return it.hit === 'chapter'; }).length,
+        kw: items.filter(function (it) { return it.hit === 'kw'; }).length,
+        zeroQty: zeroQty.length,
+        maxFloat: maxFloatPct
+      }
+    };
+  }
+
+  var API = {
+    VERSION: '1.0.0',
+    r2: r2, r4: r4,
+    extractSpec: extractSpec,
+    pickPrice: pickPrice,
+    matchRule: matchRule,
+    priceItem: priceItem,
+    parseRows: parseRows,
+    makeOffsets: makeOffsets,
+    buildBid: buildBid,
+    buildPals: buildPals,
+    checkAndFix: checkAndFix,
+    fitTotal: fitTotal,
+    generate: generate
+  };
+
+  global.BID_ALGO = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})(typeof window !== 'undefined' ? window : globalThis);

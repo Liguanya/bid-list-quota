@@ -1,0 +1,341 @@
+/* ============================================================
+ * AI 投标赋能平台 · 交互逻辑
+ * ============================================================ */
+(function () {
+  'use strict';
+
+  var D = window.BID_DATA;
+  var A = window.BID_ALGO;
+  var E = window.BID_EXPORT;
+
+  var state = {
+    prof: 'water',
+    res: null
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------------- 数字格式 ---------------- */
+  function fmt(n, d) {
+    if (n == null || !isFinite(n)) return '—';
+    d = d == null ? 2 : d;
+    var s = Math.abs(n).toFixed(d).split('.');
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (n < 0 ? '-' : '') + s.join('.');
+  }
+  function fmtPct(n) {
+    if (n == null || !isFinite(n)) return '—';
+    return (n >= 0 ? '+' : '') + (n * 100).toFixed(3) + '%';
+  }
+
+  /* ---------------- 专业 tab ---------------- */
+  function renderTabs() {
+    var box = $('tabs');
+    box.innerHTML = '';
+    D.ORDER.forEach(function (key) {
+      var p = D.PROFS[key];
+      var el = document.createElement('button');
+      el.className = 'tab' + (key === state.prof ? ' active' : '');
+      el.dataset.key = key;
+      el.innerHTML = '<span class="ic">' + p.icon + '</span>' + p.label;
+      el.addEventListener('click', function () {
+        state.prof = key;
+        state.res = null;
+        document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
+        el.classList.add('active');
+        $('panelResult').classList.add('hidden');
+        $('profHint').textContent = '当前专业：' + p.label + ' · 已内置 ' + Object.keys(p.codes).length + ' 条定额匹配规则';
+      });
+      box.appendChild(el);
+    });
+    $('profHint').textContent = '当前专业：' + D.PROFS[state.prof].label +
+      ' · 已内置 ' + Object.keys(D.PROFS[state.prof].codes).length + ' 条定额匹配规则';
+  }
+
+  /* ---------------- 粘贴解析 ---------------- */
+  function parsePaste(text) {
+    var lines = String(text || '').split(/\r?\n/);
+    var rows = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (!line || !line.trim()) continue;
+      var cells = line.split('\t');
+      if (cells.length < 5) {
+        // 兜底：连续 2 个以上空格
+        var alt = line.trim().split(/\s{2,}/);
+        if (alt.length >= 5) cells = alt;
+      }
+      if (cells.length < 5) {
+        // 再兜底：按「序号 编码 名称 ... 单位 数量」正则
+        var m = line.trim().match(/^(\S+)\s+(\S+)\s+(.+?)\s+(\S+)\s+([\d.,]+)$/);
+        if (m) cells = [m[1], m[2], m[3], '', m[4], m[5]];
+      }
+      cells = cells.map(function (c) { return String(c == null ? '' : c).trim(); });
+      // 补齐到 6 列
+      while (cells.length < 6) cells.push('');
+      // 若列数 > 6（特征里含 tab），把多余的并回特征列
+      if (cells.length > 6) {
+        var extra = cells.splice(3, cells.length - 5);
+        cells.splice(3, 0, extra.join(' '));
+      }
+      // 跳过表头行
+      if (/清单编码|项目名称|计量单位/.test(cells[1] + cells[2])) continue;
+      rows.push(cells);
+    }
+    return rows;
+  }
+
+  /* ---------------- 运行 ---------------- */
+  function run() {
+    var target = parseFloat($('inpTarget').value);
+    var maxFloat = parseFloat($('inpFloat').value);
+    var count = parseInt($('inpCount').value, 10);
+    var raw = $('inpRows').value;
+
+    if (!raw.trim()) { alert('请先粘贴清单数据（A–F 六列）'); return; }
+    if (!isFinite(target) || target <= 0) { alert('请输入有效的该专业总造价'); $('inpTarget').focus(); return; }
+    if (!isFinite(maxFloat) || maxFloat <= 0) { alert('请输入有效的价格浮动比例上限'); $('inpFloat').focus(); return; }
+    if (!isFinite(count) || count < 1 || count > 50) { alert('陪标文件数量需在 1–50 之间'); $('inpCount').focus(); return; }
+
+    var rows = parsePaste(raw);
+    if (!rows.length) { alert('未识别到有效数据行，请检查粘贴内容是否为 Tab 分隔的 6 列'); return; }
+
+    var btn = $('btnRun');
+    btn.disabled = true; btn.textContent = '正在智能组价…';
+
+    setTimeout(function () {
+      try {
+        var res = A.generate(rows, state.prof, { target: target, maxFloat: maxFloat, count: count });
+        E.assignCode12(res.items);
+        state.res = res;
+        renderResult(res);
+        $('panelResult').classList.remove('hidden');
+        $('panelResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (e) {
+        alert('组价失败：' + e.message);
+        console.error(e);
+      } finally {
+        btn.disabled = false; btn.textContent = '解析并智能组价';
+      }
+    }, 30);
+  }
+
+  /* ---------------- 渲染结果 ---------------- */
+  function renderResult(res) {
+    var s = res.stats;
+    var diff = A.r2(res.bidTotal - res.target);
+    var palDev = res.pals.length ? A.r2(res.palAvg - res.target) : 0;
+
+    // 统计卡
+    var cards = [
+      { k: '清单项数', v: s.count + ' <small>项</small>' },
+      { k: '输入总造价', v: fmt(res.target) + ' <small>元</small>' },
+      { k: '投标文件合计', v: fmt(res.bidTotal) + ' <small>元</small>', cls: Math.abs(diff) < 0.05 ? 'ok' : 'bad' },
+      { k: '陪标份数', v: s.palCount + ' <small>份</small>' },
+      { k: '陪标平均总价', v: fmt(res.palAvg) + ' <small>元</small>', cls: Math.abs(palDev) < 0.05 ? 'ok' : 'bad' },
+      { k: '浮动区间', v: '±' + s.maxFloat + ' <small>%</small>' },
+      { k: '精确匹配', v: s.code9 + ' <small>项</small>' },
+      { k: '补项兜底', v: s.fallback + ' <small>项</small>', cls: s.fallback > 0 ? 'warn' : 'ok' }
+    ];
+    $('stats').innerHTML = cards.map(function (c) {
+      return '<div class="stat ' + (c.cls || '') + '"><div class="k">' + c.k + '</div><div class="v">' + c.v + '</div></div>';
+    }).join('');
+
+    // 提示
+    var warns = [];
+    if (Math.abs(diff) >= 0.05) {
+      warns.push('投标合计与输入总造价相差 <b>' + fmt(diff) + ' 元</b>，已尽力配平（大工程量下的分位尾差）。');
+    }
+    if (s.fallback > 0) {
+      warns.push('有 <b>' + s.fallback + ' 项</b>未命中定额规则，已按单位类型估算基准价（表中标注「补项」），建议人工复核。');
+    }
+    if (res.check.remain.length) {
+      warns.push('有 <b>' + res.check.remain.length + ' 项</b>的价格唯一性未能完全满足，建议点击「解析并智能组价」重新生成。');
+    }
+    if (s.zeroQty > 0) {
+      warns.push('有 <b>' + s.zeroQty + ' 项</b>工程量为 0，其单价不参与总价配平。');
+    }
+    var k = res.bid.k;
+    if (k > 3 || k < 0.5) {
+      warns.push('本次总体系数 <b>' + k.toFixed(3) + '</b>（输入总价 ÷ 基准总价），偏离幅度较大，单项综合单价可能与市场行情差异明显，建议核对清单是否漏项或总价是否填错。');
+    }
+    var wb = $('warnBox');
+    if (warns.length) { wb.innerHTML = warns.join('<br>'); wb.classList.remove('hidden'); }
+    else wb.classList.add('hidden');
+
+    // 表格
+    var tb = $('tbody');
+    tb.innerHTML = '';
+    var tagMap = {
+      code9: ['code9', '定额'],
+      chapter: ['chapter', '章节'],
+      kw: ['kw', '关键词'],
+      fallback: ['fallback', '补项']
+    };
+    var total = res.bidTotal;
+    res.items.forEach(function (it, i) {
+      var price = res.bid.prices[i];
+      var amt = A.r2(it.qty * price);
+      var ratio = total > 0 ? amt / total : 0;
+      var rr = res.ratioRange[i];
+      var tg = tagMap[it.hit] || ['chapter', '—'];
+
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td class="num">' + esc(it.seq) + '</td>' +
+        '<td class="mono">' + esc(it.code12 || it.code) + '</td>' +
+        '<td>' + esc(it.name) + '</td>' +
+        '<td class="ellip" title="' + esc(it.feature) + '">' + esc(it.feature || '—') + '</td>' +
+        '<td>' + esc(it.unit) + '</td>' +
+        '<td class="num">' + fmt(it.qty, 4) + '</td>' +
+        '<td class="num">' + fmt(it.basePrice) + '</td>' +
+        '<td class="num strong">' + fmt(price) + '</td>' +
+        '<td class="num">' + fmt(amt) + '</td>' +
+        '<td class="num">' + (ratio * 100).toFixed(2) + '%</td>' +
+        '<td class="num">' + (rr ? fmtPct(rr.min) + ' ~ ' + fmtPct(rr.max) : '—') + '</td>' +
+        '<td><span class="tag ' + tg[0] + '">' + tg[1] + '</span></td>';
+      tb.appendChild(tr);
+    });
+
+    $('resultHint').textContent =
+      res.prof.label + ' · ' + res.items.length + ' 项清单 · 总体系数 ' + res.bid.k.toFixed(4) +
+      ' · 基准总价 ' + fmt(res.bid.baseTotal) + ' 元';
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* ---------------- 示例清单 ---------------- */
+  var DEMO = {
+    water: [
+      ['1', '031001001001', '铸铁排水管', '材质：机制铸铁 连接方式：卡箍连接 规格：DN100 含管件', 'm', '326.5'],
+      ['2', '031001001002', '铸铁排水管', '材质：机制铸铁 连接方式：卡箍连接 规格：DN150 含管件', 'm', '188.2'],
+      ['3', '031001002001', '镀锌钢管', '材质：热镀锌 螺纹连接 规格：DN50 含管件', 'm', '412'],
+      ['4', '031001002002', '镀锌钢管', '材质：热镀锌 沟槽连接 规格：DN100 含管件', 'm', '265'],
+      ['5', '031001008001', 'PPR给水管', '材质：PP-R 热熔连接 De25 压力等级1.6MPa', 'm', '860'],
+      ['6', '031001008002', 'PVC排水管', '材质：UPVC 粘接 De110', 'm', '540'],
+      ['7', '031003001001', '洗脸盆', '材质：陶瓷 台下盆 含龙头及配件', '组', '24'],
+      ['8', '031003005001', '坐便器', '材质：陶瓷 虹吸式 含配件', '组', '18'],
+      ['9', '031003007001', '小便器', '材质：陶瓷 感应式 含配件', '组', '12'],
+      ['10', '031003011001', '地漏', '材质：不锈钢 规格：DN50 防臭型', '个', '46'],
+      ['11', '031002001001', '螺纹阀门', '材质：铜 规格：DN25 含法兰', '个', '38'],
+      ['12', '031005001001', '离心式水泵', '流量 30m³/h 扬程 45m 功率 7.5kW', '台', '4']
+    ],
+    hvac: [
+      ['1', '030108006001', '风机盘管', '型号：FP-51 风量 510m³/h 制冷量 2.7kW 明装', '台', '86'],
+      ['2', '030108001001', '轴流风机', '风量 4000m³/h 全压 300Pa 功率 1.1kW', '台', '12'],
+      ['3', '030702001001', '碳钢通风管道', '材质：镀锌钢板 板厚1.0mm 咬口连接 含法兰', 'm2', '680'],
+      ['4', '030702001002', '碳钢通风管道', '材质：镀锌钢板 板厚0.75mm 咬口连接 含法兰', 'm2', '420'],
+      ['5', '030703001001', '防火阀', '规格：630×320 70℃熔断 含执行机构', '个', '26'],
+      ['6', '030703007001', '双层百叶风口', '规格：400×200 铝合金 含调节阀', '个', '64'],
+      ['7', '030703020001', '消声器', '规格：800×400 阻抗复合式', '个', '8'],
+      ['8', '031208002001', '管道支架', '材质：型钢 制作安装 除锈刷油', 'kg', '1860'],
+      ['9', '030701014001', '冷却塔', '流量 200m³/h 方形横流式 含风机', '台', '3'],
+      ['10', '030109001001', '多联机室外机', '制冷量 68kW 变频 含冷媒管', '台', '5']
+    ],
+    elec: [
+      ['1', '030404017001', '照明配电箱', '型号：AL1 暗装 含断路器及端子', '台', '24'],
+      ['2', '030404017002', '动力配电箱', '型号：AP1 落地式 含断路器及计量', '台', '8'],
+      ['3', '030408001001', '电力电缆', '型号：YJV-4×25+1×16 桥架敷设', 'm', '1260'],
+      ['4', '030408001002', '电力电缆', '型号：YJV-4×70+1×35 桥架敷设', 'm', '480'],
+      ['5', '030411001001', '配线', '型号：BV-2.5mm2 穿管敷设', 'm', '12600'],
+      ['6', '030411001002', '配线', '型号：BV-4mm2 穿管敷设', 'm', '6800'],
+      ['7', '030410001001', '配管', '材质：镀锌钢管 规格：SC20 明配', 'm', '3200'],
+      ['8', '030410002001', '配管', '材质：刚性阻燃管 规格：PC20 暗配', 'm', '5600'],
+      ['9', '030410007001', '电缆桥架', '规格：200×100 热镀锌 含盖板及支架', 'm', '860'],
+      ['10', '030412001001', '普通灯具', '型号：LED平板灯 600×600 36W 吸顶安装', '套', '386'],
+      ['11', '030404035001', '插座', '型号：五孔 250V 10A 暗装', '个', '520'],
+      ['12', '030409003001', '避雷网', '材质：镀锌圆钢 Φ12 沿屋面敷设', 'm', '680']
+    ],
+    fire: [
+      ['1', '030901001001', '水喷淋钢管', '材质：镀锌钢管 沟槽连接 DN100', 'm', '860'],
+      ['2', '030901001002', '水喷淋钢管', '材质：镀锌钢管 螺纹连接 DN25', 'm', '1420'],
+      ['3', '030901003001', '水喷淋喷头', '型号：下垂型 68℃ 含装饰盘', '个', '386'],
+      ['4', '030901002001', '消火栓钢管', '材质：镀锌钢管 沟槽连接 DN150', 'm', '420'],
+      ['5', '030901007001', '室内消火栓', '型号：单栓 含栓箱水带水枪 暗装', '套', '46'],
+      ['6', '030901009001', '消防水泵接合器', '型号：DN100 地上式', '套', '6'],
+      ['7', '030904001001', '点型探测器', '型号：感烟式 含底座', '个', '268'],
+      ['8', '030904003001', '手动报警按钮', '型号：带电话插孔', '个', '48'],
+      ['9', '030904005001', '声光报警器', '型号：DC24V', '个', '36'],
+      ['10', '030904012001', '消防系统调试', '自动喷水灭火系统及火灾报警系统联动调试', '系统', '1']
+    ],
+    intell: [
+      ['1', '030501015001', '监控摄像设备', '型号：网络高清 400万 红外 含支架', '台', '86'],
+      ['2', '030502004001', '交换机', '型号：24口千兆 含光模块', '台', '18'],
+      ['3', '030506004001', '双绞线缆', '型号：超五类 UTP 穿管敷设', 'm', '12800'],
+      ['4', '030506005001', '光缆', '型号：单模 12芯 穿管敷设', 'm', '1600'],
+      ['5', '030506001001', '配管', '材质：JDG 规格：JDG20 暗配', 'm', '9600'],
+      ['6', '030506008001', '桥架', '规格：200×100 热镀锌 含盖板', 'm', '680'],
+      ['7', '030502008001', '信息插座', '型号：双口 超五类 含模块面板', '个', '386'],
+      ['8', '030503005001', '门禁系统', '含读卡器、控制器、电锁、出门按钮', '系统', '1'],
+      ['9', '030503003001', '公共广播系统', '含功放、扬声器、分区控制器', '系统', '1'],
+      ['10', '030506019001', '系统调试', '智能化各子系统联动调试', '系统', '1']
+    ],
+    build: [
+      ['1', '010101001001', '平整场地', '土壤类别：三类土 就地平整', 'm2', '3860'],
+      ['2', '010101003001', '挖沟槽土方', '土壤类别：三类土 挖深2m内 人工配合', 'm3', '1260'],
+      ['3', '010103001001', '回填方', '取土回填 夯实 密实度93%', 'm3', '860'],
+      ['4', '010501003001', '独立基础', '混凝土强度等级：C30 含模板', 'm3', '186'],
+      ['5', '010502001001', '矩形柱', '混凝土强度等级：C30 含模板', 'm3', '268'],
+      ['6', '010503002001', '矩形梁', '混凝土强度等级：C30 含模板', 'm3', '342'],
+      ['7', '010505001001', '有梁板', '混凝土强度等级：C30 含模板', 'm3', '686'],
+      ['8', '010515001001', '现浇构件钢筋', '钢筋种类：HRB400 规格Φ12以内', 't', '268'],
+      ['9', '010401003001', '砌块砌体', '材质：加气混凝土砌块 强度A3.5 含砂浆', 'm3', '486'],
+      ['10', '011101001001', '水泥砂浆楼地面', '厚度20mm 1:2.5水泥砂浆 压光', 'm2', '2860'],
+      ['11', '011201001001', '墙面一般抹灰', '厚度20mm 水泥砂浆 分两层', 'm2', '8600'],
+      ['12', '011302001001', '吊顶天棚', '材质：矿棉板 600×600 轻钢龙骨', 'm2', '1860']
+    ]
+  };
+  DEMO.struct = DEMO.build;
+
+  function loadDemo() {
+    var rows = DEMO[state.prof] || DEMO.water;
+    $('inpRows').value = rows.map(function (r) { return r.join('\t'); }).join('\n');
+    if (!$('inpTarget').value) {
+      var guess = { water: 1280000, hvac: 3600000, elec: 5800000, fire: 960000, intell: 2400000, build: 12800000, struct: 9800000 };
+      $('inpTarget').value = guess[state.prof] || 1000000;
+    }
+    $('parseInfo').textContent = '已载入 ' + rows.length + ' 行示例清单';
+  }
+
+  /* ---------------- 导出 ---------------- */
+  function guard(fn) {
+    return function () {
+      if (!state.res) { alert('请先完成组价'); return; }
+      if (typeof XLSX === 'undefined') { alert('Excel 组件未加载，请检查网络或刷新页面'); return; }
+      try { fn(); } catch (e) { alert('导出失败：' + e.message); console.error(e); }
+    };
+  }
+
+  /* ---------------- 绑定 ---------------- */
+  function init() {
+    renderTabs();
+    $('btnRun').addEventListener('click', run);
+    $('btnDemo').addEventListener('click', loadDemo);
+    $('btnClear').addEventListener('click', function () {
+      $('inpRows').value = '';
+      $('inpTarget').value = '';
+      $('parseInfo').textContent = '';
+      state.res = null;
+      $('panelResult').classList.add('hidden');
+    });
+    $('btnBid').addEventListener('click', guard(function () { E.exportBid(state.res); }));
+    $('btnPals').addEventListener('click', guard(function () { E.exportPals(state.res); }));
+    $('btnCheck').addEventListener('click', guard(function () { E.exportCheck(state.res); }));
+
+    // 粘贴后即时统计行数
+    $('inpRows').addEventListener('input', function () {
+      var n = parsePaste(this.value).length;
+      $('parseInfo').textContent = n ? '已识别 ' + n + ' 行' : '';
+    });
+
+    // 默认载入给排水示例
+    loadDemo();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
