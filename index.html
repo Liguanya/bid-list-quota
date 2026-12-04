@@ -77,11 +77,24 @@
 
     <div class="panel-head" style="margin-top:22px">
       <h2>② 清单数据</h2>
-      <span class="hint">从 Excel 直接复制 A–F 六列粘贴到下方（序号 / 清单编码 / 项目名称 / 项目特征 / 计量单位 / 工程量）</span>
+      <span class="hint">上传 Excel 自动解析，或从 Excel 选中 A–F 六列复制粘贴到下方</span>
+    </div>
+
+    <div class="upload" id="uploadZone">
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden>
+      <div class="up-ic">＋</div>
+      <div class="up-text">
+        <p class="up-title">点击上传工程量清单 Excel，或把文件拖到这里</p>
+        <p class="up-sub">支持 .xlsx / .xls / .csv ｜ 列序：<b>A 序号</b> · <b>B 清单编码</b> · <b>C 项目名称</b> · <b>D 项目特征</b> · <b>E 计量单位</b> · <b>F 工程量</b>（编码与项目特征原样照抄；源表 G 列及以后的单价、合价不参与计算；表头、分部标题、合计行、空行会自动跳过）</p>
+      </div>
+      <div class="up-file hidden" id="fileChip">
+        <span id="fileName">—</span>
+        <button type="button" id="fileClear" title="移除文件">×</button>
+      </div>
     </div>
 
     <textarea id="inpRows" spellcheck="false"
-      placeholder="示例（从 Excel 选中区域 Ctrl+C 后粘贴到这里）：
+      placeholder="或手动粘贴（Tab 分隔 6 列，从 Excel 选中区域 Ctrl+C 后粘贴到这里）：
 1	031001001001	铸铁排水管	材质：机制铸铁 连接方式：卡箍连接 DN100		m	326.5
 2	031001002001	镀锌钢管	材质：热镀锌 螺纹连接 DN50		m	188
 3	031003001001	洗脸盆	材质：陶瓷 台下盆 含配件	组	24"></textarea>
@@ -125,7 +138,7 @@
             <th class="w-p">综合单价</th>
             <th class="w-a">合价</th>
             <th class="w-r">占比</th>
-            <th class="w-r">单价浮动区间</th>
+            <th class="w-fr">单价浮动区间</th>
             <th class="w-t">匹配</th>
           </tr>
         </thead>
@@ -146,6 +159,7 @@
 <script src="js/data.js"></script>
 <script src="js/algo.js"></script>
 <script src="js/export.js"></script>
+<script src="js/importer.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/app.js"></script>
 </body>

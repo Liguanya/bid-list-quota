@@ -7,6 +7,7 @@
   var D = window.BID_DATA;
   var A = window.BID_ALGO;
   var E = window.BID_EXPORT;
+  var IMP = window.BID_IMPORT;
 
   var state = {
     prof: 'water',
@@ -92,7 +93,7 @@
     var count = parseInt($('inpCount').value, 10);
     var raw = $('inpRows').value;
 
-    if (!raw.trim()) { alert('请先粘贴清单数据（A–F 六列）'); return; }
+    if (!raw.trim()) { alert('请先上传清单 Excel，或粘贴 A–F 六列清单数据'); return; }
     if (!isFinite(target) || target <= 0) { alert('请输入有效的该专业总造价'); $('inpTarget').focus(); return; }
     if (!isFinite(maxFloat) || maxFloat <= 0) { alert('请输入有效的价格浮动比例上限'); $('inpFloat').focus(); return; }
     if (!isFinite(count) || count < 1 || count > 50) { alert('参考报价文件数量需在 1–50 之间'); $('inpCount').focus(); return; }
@@ -308,6 +309,83 @@
     $('parseInfo').textContent = '已载入 ' + rows.length + ' 行示例清单';
   }
 
+  /* ---------------- Excel 清单上传 ---------------- */
+  function baseTotalOf(rows) {
+    try {
+      var items = A.parseRows(rows, D.PROFS[state.prof]);
+      var t = 0;
+      for (var i = 0; i < items.length; i++) t += items[i].qty * items[i].basePrice;
+      return t;
+    } catch (e) { return 0; }
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      alert('请上传 .xlsx / .xls / .csv 格式的清单文件');
+      return;
+    }
+    var zone = $('uploadZone');
+    zone.classList.add('busy');
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      zone.classList.remove('busy');
+      try {
+        var res = IMP.fromArrayBuffer(ev.target.result);
+        $('inpRows').value = IMP.rowsToTsv(res.rows);
+        $('fileName').textContent = file.name;
+        $('fileChip').classList.remove('hidden');
+        var bt = baseTotalOf(res.rows);
+        $('parseInfo').textContent = '已导入 ' + file.name + ' · sheet「' + res.sheet + '」· ' +
+          res.rows.length + ' 行清单' +
+          (res.skipped ? '（自动跳过 ' + res.skipped + ' 行标题/表头/分部/合计/空行）' : '') +
+          (bt > 0 ? ' · 本清单基准总价 ' + fmt(bt) + ' 元' : '');
+        state.res = null;
+        $('panelResult').classList.add('hidden');
+      } catch (e) {
+        alert(e.message || '文件解析失败');
+        console.error(e);
+      }
+    };
+    reader.onerror = function () { zone.classList.remove('busy'); alert('文件读取失败，请重试'); };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function clearFileChip() {
+    $('fileChip').classList.add('hidden');
+    $('fileName').textContent = '—';
+  }
+
+  function initUpload() {
+    var zone = $('uploadZone'), input = $('fileInput');
+    zone.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'fileClear') return;
+      input.click();
+    });
+    input.addEventListener('change', function () {
+      if (input.files && input.files[0]) handleFile(input.files[0]);
+      input.value = '';
+    });
+    ['dragenter', 'dragover'].forEach(function (t) {
+      zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.add('over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (t) {
+      zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.remove('over'); });
+    });
+    zone.addEventListener('drop', function (e) {
+      var dt = e.dataTransfer;
+      if (dt && dt.files && dt.files[0]) handleFile(dt.files[0]);
+    });
+    $('fileClear').addEventListener('click', function (e) {
+      e.stopPropagation();
+      clearFileChip();
+      $('inpRows').value = '';
+      $('parseInfo').textContent = '';
+      state.res = null;
+      $('panelResult').classList.add('hidden');
+    });
+  }
+
   /* ---------------- 导出 ---------------- */
   function guard(fn) {
     return function () {
@@ -320,12 +398,14 @@
   /* ---------------- 绑定 ---------------- */
   function init() {
     renderTabs();
+    initUpload();
     $('btnRun').addEventListener('click', run);
     $('btnDemo').addEventListener('click', loadDemo);
     $('btnClear').addEventListener('click', function () {
       $('inpRows').value = '';
       $('inpTarget').value = '';
       $('parseInfo').textContent = '';
+      clearFileChip();
       state.res = null;
       $('panelResult').classList.add('hidden');
     });
