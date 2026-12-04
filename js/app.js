@@ -356,6 +356,11 @@
     $('fileName').textContent = '—';
   }
 
+  function initVer() {
+    var el = $('verTag');
+    if (el) el.textContent = 'v1.1 · 导入器 ' + ((IMP && IMP.VERSION) || '未加载');
+  }
+
   function initUpload() {
     var zone = $('uploadZone'), input = $('fileInput');
     zone.addEventListener('click', function (e) {
@@ -399,6 +404,7 @@
   function init() {
     renderTabs();
     initUpload();
+    initVer();
     $('btnRun').addEventListener('click', run);
     $('btnDemo').addEventListener('click', loadDemo);
     $('btnClear').addEventListener('click', function () {

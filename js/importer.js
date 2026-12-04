@@ -283,6 +283,7 @@
   }
 
   global.BID_IMPORT = {
+    VERSION: '2026-12-04b',
     fromArrayBuffer: fromArrayBuffer,
     rowsToTsv: rowsToTsv,
     parseSheet: parseSheet,
