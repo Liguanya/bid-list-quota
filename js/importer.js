@@ -7,6 +7,8 @@
  *   3) 表头列序被打乱 → 按表头关键字自动定位列
  *   4) 分部标题行、合计行、工程量为空/非数字的行 → 自动跳过并计数
  *   5) 项目特征里含换行 → 压成空格，避免污染 TSV
+ *   6) 广联达/天津模板导出：单元格自定义格式导致格式化文本为空 → 一律取原始值
+ *   7) CSV：自己按 RFC4180 解析，保住清单编码前导 0（避免被当数字吞掉）
  * ============================================================ */
 (function (global) {
   'use strict';
@@ -14,6 +16,15 @@
   var HEAD_WORDS = ['清单编码', '项目编码', '项目名称', '项目特征', '计量单位', '工程量'];
 
   function s(v) { return v == null ? '' : String(v).trim(); }
+
+  /* 单元格取值：直接用原始值，避免依赖单元格格式化文本（模板文件常为空串） */
+  function text(v) {
+    if (v == null) return '';
+    if (typeof v === 'number') return String(Number(v.toFixed(6)));
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+    return String(v);
+  }
 
   /* 单行单元格清洗：去换行/制表符，压缩多空格 */
   function clean(t) {
@@ -45,10 +56,10 @@
   function mapByHeader(cells) {
     var map = {};
     for (var i = 0; i < cells.length; i++) {
-      var t = clean(cells[i]);
+      var t = clean(cells[i]).replace(/\s+/g, '');   // 「项 目 名 称」这类带空格表头
       if (!t) continue;
       if (map.code == null && /清单编码|项目编码|编码/.test(t)) { map.code = i; continue; }
-      if (map.name == null && /项目名称|清单名称/.test(t)) { map.name = i; continue; }
+      if (map.name == null && /项目名称|清单名称|名称/.test(t) && !/编码/.test(t)) { map.name = i; continue; }
       if (map.feature == null && /项目特征|特征描述/.test(t)) { map.feature = i; continue; }
       if (map.unit == null && /计量单位|单位/.test(t)) { map.unit = i; continue; }
       if (map.qty == null && /工程量|数量/.test(t)) { map.qty = i; continue; }
@@ -56,16 +67,12 @@
     return (map.code != null && map.name != null && map.qty != null) ? map : null;
   }
 
-  /* 解析单张工作表 */
-  function parseSheet(ws) {
-    var aoa = global.XLSX.utils.sheet_to_json(ws, {
-      header: 1, raw: false, defval: '', blankrows: true
-    });
-
+  /* 二维数组 → 清单行 */
+  function parseAoa(aoa) {
     var map = null, start = 0;
     var scan = Math.min(aoa.length, 10);
     for (var i = 0; i < scan; i++) {
-      var cells = (aoa[i] || []).map(clean);
+      var cells = (aoa[i] || []).map(function (v) { return clean(text(v)); });
       if (isHeaderRow(cells)) {
         map = mapByHeader(cells);
         start = i + 1;
@@ -73,10 +80,9 @@
       }
     }
 
-    // 表头及其上方的标题/编制说明行，同样计入「跳过」
-    var rows = [], skipped = start, maxCol = 0;
+    var rows = [], skipped = start, maxCol = 0;   // 表头及其上方的标题/说明行同样计入「跳过」
     for (var r = start; r < aoa.length; r++) {
-      var raw = (aoa[r] || []).map(clean);
+      var raw = (aoa[r] || []).map(function (v) { return clean(text(v)); });
       if (raw.length > maxCol) maxCol = raw.length;
       if (!raw.join('')) { skipped++; continue; }
 
@@ -108,37 +114,77 @@
     return { rows: rows, skipped: skipped, maxCol: maxCol };
   }
 
-  /* 从 ArrayBuffer 解析工作簿，取「有效行数最多」的工作表 */
-  function fromArrayBuffer(buf) {
-    if (!global.XLSX) throw new Error('Excel 解析组件未加载，请刷新页面重试');
+  /* 工作表 → 清单行 */
+  function parseSheet(ws) {
+    var aoa = global.XLSX.utils.sheet_to_json(ws, {
+      header: 1, raw: true, defval: '', blankrows: true
+    });
+    return parseAoa(aoa);
+  }
 
-    var wb;
-    try {
-      wb = global.XLSX.read(new Uint8Array(buf), { type: 'array' });
-    } catch (e) {
-      throw new Error('文件无法解析，请确认是有效的 .xlsx / .xls / .csv 文件');
+  /* ---------- CSV ---------- */
+  function decodeText(u8) {
+    var txt;
+    try { txt = new TextDecoder('utf-8').decode(u8); } catch (e) { txt = ''; }
+    if (!txt || /\uFFFD/.test(txt)) {
+      try { txt = new TextDecoder('gbk').decode(u8); } catch (e2) { /* 保持 utf-8 结果 */ }
     }
+    return txt.replace(/^\uFEFF/, '');
+  }
 
-    var names = wb.SheetNames || [];
-    if (!names.length) throw new Error('工作簿里没有工作表');
-
-    var best = pick(wb, names);
-
-    // CSV 常见 GBK 编码 → 出现替换字符时按 GBK 重读一次
-    if (best && best.rows.length && /\uFFFD/.test(best.probe)) {
-      try {
-        var wb2 = global.XLSX.read(new Uint8Array(buf), { type: 'array', codepage: 936 });
-        var best2 = pick(wb2, wb2.SheetNames || []);
-        if (best2 && best2.rows.length && !/\uFFFD/.test(best2.probe)) best = best2;
-      } catch (e2) { /* 保持原结果 */ }
-    }
-
-    if (!best) throw new Error('未识别到有效清单行：请确认表中含「清单编码 / 项目名称 / 工程量」三列，且工程量大于 0');
-    if (best.maxCol < 3) throw new Error('表格列数不足：至少需要 A 序号、B 清单编码、C 项目名称…F 工程量 六列');
+  function guessDelimiter(txt) {
+    var line = txt.split(/\r?\n/).slice(0, 3).join('\n');
+    var c = { ',': (line.match(/,/g) || []).length, '\t': (line.match(/\t/g) || []).length, ';': (line.match(/;/g) || []).length };
+    var best = ',', n = -1;
+    for (var k in c) if (c[k] > n) { n = c[k]; best = k; }
     return best;
   }
 
-  function pick(wb, names) {
+  function csvToAoa(txt) {
+    var D = guessDelimiter(txt);
+    var rows = [], row = [], cur = '', q = false;
+    for (var i = 0; i < txt.length; i++) {
+      var ch = txt[i];
+      if (q) {
+        if (ch === '"') {
+          if (txt[i + 1] === '"') { cur += '"'; i++; } else { q = false; }
+        } else cur += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === D) { row.push(cur); cur = ''; }
+      else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (ch === '\r') { /* 忽略 */ }
+      else cur += ch;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+
+  /* 从 ArrayBuffer 解析：xlsx/xls 走 SheetJS，其余按 CSV 文本解析 */
+  function fromArrayBuffer(buf) {
+    if (!buf) throw new Error('文件为空');
+    var u8 = new Uint8Array(buf);
+    var isZip = u8[0] === 0x50 && u8[1] === 0x4B;                 // PK..  → xlsx
+    var isOle = u8[0] === 0xD0 && u8[1] === 0xCF;                 // 老 xls
+
+    if (!isZip && !isOle) {
+      var txt = decodeText(u8);
+      if (!txt.trim()) throw new Error('文件内容为空');
+      var res0 = parseAoa(csvToAoa(txt));
+      res0.sheet = 'CSV';
+      res0.probe = res0.rows.slice(0, 20).map(function (r) { return r.join(''); }).join('');
+      return finalize(res0);
+    }
+
+    if (!global.XLSX) throw new Error('Excel 解析组件未加载，请刷新页面重试');
+    var wb;
+    try {
+      wb = global.XLSX.read(u8, { type: 'array' });
+    } catch (e) {
+      throw new Error('文件无法解析，请确认是有效的 .xlsx / .xls / .csv 文件');
+    }
+    var names = wb.SheetNames || [];
+    if (!names.length) throw new Error('工作簿里没有工作表');
+
     var best = null;
     for (var i = 0; i < names.length; i++) {
       var ws = wb.Sheets[names[i]];
@@ -151,6 +197,12 @@
         best = res;
       }
     }
+    return finalize(best);
+  }
+
+  function finalize(best) {
+    if (!best) throw new Error('未识别到有效清单行：请确认表中含「清单编码 / 项目名称 / 工程量」三列，且工程量大于 0');
+    if (best.maxCol < 3) throw new Error('表格列数不足：至少需要 A 序号、B 清单编码、C 项目名称…F 工程量 六列');
     return best;
   }
 
@@ -163,6 +215,8 @@
     fromArrayBuffer: fromArrayBuffer,
     rowsToTsv: rowsToTsv,
     parseSheet: parseSheet,
+    parseAoa: parseAoa,
+    csvToAoa: csvToAoa,
     _clean: clean
   };
 })(typeof window !== 'undefined' ? window : globalThis);
