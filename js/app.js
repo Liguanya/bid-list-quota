@@ -419,8 +419,7 @@
       $('parseInfo').textContent = n ? '已识别 ' + n + ' 行' : '';
     });
 
-    // 默认载入给排水示例
-    loadDemo();
+    // 首次进入保持空白：真实投标直接上传清单，避免示例数据混入（可点「载入示例清单」试用）
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
