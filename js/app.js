@@ -135,7 +135,7 @@
       { k: '参考报价份数', v: s.palCount + ' <small>份</small>' },
       { k: '参考报价平均总价', v: fmt(res.palAvg) + ' <small>元</small>', cls: Math.abs(palDev) < 0.05 ? 'ok' : 'bad' },
       { k: '浮动区间', v: '±' + s.maxFloat + ' <small>%</small>' },
-      { k: '精确匹配', v: s.code9 + ' <small>项</small>' },
+      { k: '定额匹配', v: (s.count - s.fallback) + ' <small>项</small>' },
       { k: '补项兜底', v: s.fallback + ' <small>项</small>', cls: s.fallback > 0 ? 'warn' : 'ok' }
     ];
     $('stats').innerHTML = cards.map(function (c) {
@@ -198,9 +198,14 @@
       tb.appendChild(tr);
     });
 
+    var hitParts = [];
+    if (s.code9) hitParts.push('精确 ' + s.code9);
+    if (s.chapter) hitParts.push('章节 ' + s.chapter);
+    if (s.kw) hitParts.push('关键词 ' + s.kw);
     $('resultHint').textContent =
       res.prof.label + ' · ' + res.items.length + ' 项清单 · 总体系数 ' + res.bid.k.toFixed(4) +
-      ' · 基准总价 ' + fmt(res.bid.baseTotal) + ' 元';
+      ' · 基准总价 ' + fmt(res.bid.baseTotal) + ' 元' +
+      (hitParts.length ? ' · 定额命中 ' + (s.count - s.fallback) + ' 项（' + hitParts.join(' / ') + '）' : '');
   }
 
   function esc(s) {
@@ -358,7 +363,7 @@
 
   function initVer() {
     var el = $('verTag');
-    if (el) el.textContent = 'v1.1 · 导入器 ' + ((IMP && IMP.VERSION) || '未加载');
+    if (el) el.textContent = 'v1.1 · 构建 20261204d · 导入器 ' + ((IMP && IMP.VERSION) || '未加载');
   }
 
   function initUpload() {
