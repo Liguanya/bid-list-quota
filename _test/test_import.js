@@ -103,6 +103,32 @@ const r6 = IMP.fromArrayBuffer(Buffer.from(csv, 'utf8'));
 ok('CSV 解析出 2 行', r6.rows.length === 2, r6.rows.length);
 ok('CSV 编码正确', r6.rows[0][1] === '031001001001', r6.rows[0][1]);
 
+
+console.log('\n=== 用例 7：无编码列（项目名称|单位|数量）→ 宽松模式兜底 ===');
+const aoa7 = [
+  ['项目名称', '计量单位', '工程量'],
+  ['铸铁排水管 DN100', 'm', 120],
+  ['镀锌钢管 DN50', 'm', 80]
+];
+const wb7 = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb7, XLSX.utils.aoa_to_sheet(aoa7), '清单');
+const r7 = IMP.fromArrayBuffer(XLSX.write(wb7, { bookType: 'xlsx', type: 'buffer' }));
+ok('宽松模式识别 2 行', r7.rows.length === 2, r7.rows.length);
+ok('宽松模式名称正确', r7.rows[0][2] === '铸铁排水管 DN100', r7.rows[0][2]);
+ok('宽松模式工程量正确', r7.rows[0][5] === '120', r7.rows[0][5]);
+ok('宽松模式标记 loose', r7.loose === true, r7.loose);
+
+console.log('\n=== 用例 8：宽松模式拆分「名称+项目特征」 ===');
+const aoa8 = [
+  ['031001003017', '内外壁热浸镀锌钢管DN150；沟槽连接\n\n项目特征：1.名称：内外壁热浸镀锌钢管DN150 2.其他详见招标文件', 'm', 2584.28]
+];
+const wb8 = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb8, XLSX.utils.aoa_to_sheet(aoa8), '清单');
+const r8 = IMP.fromArrayBuffer(XLSX.write(wb8, { bookType: 'xlsx', type: 'buffer' }));
+ok('宽松模式切出名称', r8.rows.length === 1 && r8.rows[0][2] === '内外壁热浸镀锌钢管DN150；沟槽连接', r8.rows[0] && r8.rows[0][2]);
+ok('宽松模式切出特征', r8.rows.length === 1 && r8.rows[0][3].indexOf('项目特征：') === 0, r8.rows[0] && r8.rows[0][3]);
+ok('宽松模式工程量保留小数', r8.rows.length === 1 && r8.rows[0][5] === '2584.28', r8.rows[0] && r8.rows[0][5]);
+
 console.log('\n' + '='.repeat(60));
 console.log(fail === 0 ? `全部通过 ✅  ${pass}/${pass + fail}` : `失败 ${fail} 项 ❌  ${pass}/${pass + fail}`);
 process.exit(fail === 0 ? 0 : 1);
