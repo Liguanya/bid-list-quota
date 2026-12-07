@@ -11,7 +11,8 @@
 
   var state = {
     prof: 'water',
-    res: null
+    res: null,
+    imp: null
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -47,6 +48,7 @@
         el.classList.add('active');
         $('panelResult').classList.add('hidden');
         $('profHint').textContent = hintOf(p);
+        updateParseInfo();
       });
       box.appendChild(el);
     });
@@ -325,6 +327,7 @@
       } catch (e) { /* 兜底用预设值 */ }
       $('inpTarget').value = guess[state.prof] || 1000000;
     }
+    state.imp = null;
     $('parseInfo').textContent = '已载入 ' + rows.length + ' 行示例清单';
   }
 
@@ -336,6 +339,17 @@
       for (var i = 0; i < items.length; i++) t += items[i].qty * items[i].basePrice;
       return t;
     } catch (e) { return 0; }
+  }
+
+  /* 按当前专业重算「本清单基准总价」，供上传与切换 tab 共用 */
+  function updateParseInfo() {
+    var imp = state.imp;
+    if (!imp) return;
+    var bt = baseTotalOf(imp.rows);
+    $('parseInfo').textContent = '已导入 ' + imp.name + ' · sheet「' + imp.sheet + '」· ' +
+      imp.rows.length + ' 行清单' +
+      (imp.skipped ? '（自动跳过 ' + imp.skipped + ' 行标题/表头/分部/合计/空行）' : '') +
+      (bt > 0 ? ' · 本清单基准总价 ' + fmt(bt) + ' 元' : '');
   }
 
   function handleFile(file) {
@@ -354,11 +368,8 @@
         $('inpRows').value = IMP.rowsToTsv(res.rows);
         $('fileName').textContent = file.name;
         $('fileChip').classList.remove('hidden');
-        var bt = baseTotalOf(res.rows);
-        $('parseInfo').textContent = '已导入 ' + file.name + ' · sheet「' + res.sheet + '」· ' +
-          res.rows.length + ' 行清单' +
-          (res.skipped ? '（自动跳过 ' + res.skipped + ' 行标题/表头/分部/合计/空行）' : '') +
-          (bt > 0 ? ' · 本清单基准总价 ' + fmt(bt) + ' 元' : '');
+        state.imp = { name: file.name, sheet: res.sheet, rows: res.rows, skipped: res.skipped };
+        updateParseInfo();
         state.res = null;
         $('panelResult').classList.add('hidden');
       } catch (e) {
@@ -378,7 +389,7 @@
   function initVer() {
     var el = $('verTag');
     var R = window.BID_RULES;
-    el.textContent = 'v1.2 · 构建 20261207h · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+    el.textContent = 'v1.2 · 构建 20261207i · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
       ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 
@@ -408,6 +419,7 @@
       $('inpRows').value = '';
       $('parseInfo').textContent = '';
       state.res = null;
+      state.imp = null;
       $('panelResult').classList.add('hidden');
     });
   }
@@ -434,6 +446,7 @@
       $('parseInfo').textContent = '';
       clearFileChip();
       state.res = null;
+      state.imp = null;
       $('panelResult').classList.add('hidden');
     });
     $('btnBid').addEventListener('click', guard(function () { E.exportBid(state.res); }));
@@ -443,6 +456,7 @@
     // 粘贴后即时统计行数
     $('inpRows').addEventListener('input', function () {
       var n = parsePaste(this.value).length;
+      if (n) state.imp = null;
       $('parseInfo').textContent = n ? '已识别 ' + n + ' 行' : '';
     });
 
