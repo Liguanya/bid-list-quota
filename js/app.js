@@ -329,7 +329,7 @@
   /* ---------------- Excel 清单上传 ---------------- */
   function baseTotalOf(rows) {
     try {
-      var items = A.parseRows(rows, D.PROFS[state.prof]);
+      var items = A.parseRows(rows, D.PROFS[state.prof], state.prof);
       var t = 0;
       for (var i = 0; i < items.length; i++) t += items[i].qty * items[i].basePrice;
       return t;
@@ -376,7 +376,7 @@
   function initVer() {
     var el = $('verTag');
     var R = window.BID_RULES;
-    el.textContent = 'v1.2 · 构建 20261207c · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+    el.textContent = 'v1.2 · 构建 20261207d · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
       ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 
