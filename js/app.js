@@ -175,10 +175,11 @@
     });
     if (estCnt > 0) {
       var QB = (window.BID_RULES && window.BID_RULES.QUOTA_BASE) || {};
-      var qbCodes = Object.keys(QB).join(' / ');
-      warns.push('有 <b>' + estCnt + ' 条</b>定额安装费仍为估算（表中标「估」）；已按天津2025定额基价校准 ' + calCnt +
-        ' 条，覆盖 ' + Object.keys(QB).length + ' 个定额编码' + (qbCodes ? '（' + qbCodes + '）' : '') +
-        '。提供广联达「分部分项」导出即可批量校准剩余定额。');
+      var qbAll = Object.keys(QB);
+      var qbCodes = qbAll.slice(0, 12).join(' / ') + (qbAll.length > 12 ? ' …' : '');
+      warns.push('有 <b>' + estCnt + ' 条</b>定额安装费仍为估算（表中标「估」）；已按天津2020《安装工程预算基价》校准 ' +
+        calCnt + ' 条，基价库现有 ' + qbAll.length + ' 个定额编码' + (qbCodes ? '（' + qbCodes + '）' : '') +
+        '。点「定额基价库」可粘贴/导入广联达定额单价，批量补齐剩余定额。');
     }
     var k = res.bid.k;
     if (k > 3 || k < 0.5) {
@@ -448,8 +449,107 @@
     };
   }
 
+  /* ---------------- 定额基价库（运行时扩充） ---------------- */
+  function initQbase() {
+    var Q = window.BID_QBASE;
+    if (!Q) return;
+    try { Q.load(); } catch (e) { console.warn('基价库加载失败', e); }
+
+    var modal = $('qbModal');
+    if (!modal) return;
+
+    function statText() {
+      var st = Q.stats();
+      var s = '内置基价 <b>' + st.builtin + '</b> 条（rules.js）';
+      if (st.local) s += ' ＋ 本地补充 <b>' + st.local + '</b> 条';
+      s += '，当前生效 <b>' + st.total + '</b> 个定额编码。';
+      return s;
+    }
+    function paint() { $('qbStat').innerHTML = statText(); }
+    function open() {
+      paint();
+      $('qbMsg').textContent = '';
+      $('qbMsg').className = 'qb-msg';
+      modal.classList.remove('hidden');
+      setTimeout(function () { $('qbText').focus(); }, 30);
+    }
+    function close() { modal.classList.add('hidden'); }
+
+    $('btnQbase').addEventListener('click', open);
+    $('qbClose').addEventListener('click', close);
+    $('qbCancel').addEventListener('click', close);
+    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) close();
+    });
+
+    function apply() {
+      var box = $('qbText'), msg = $('qbMsg');
+      var r = Q.parse(box.value);
+      if (!r.list.length) {
+        msg.className = 'qb-msg err';
+        msg.innerHTML = '没有识别到任何「定额编码 + 基价」组合。请检查格式，例如 <code>8-210&#9;273.37</code>。';
+        return;
+      }
+      var m = Q.merge(r.list);
+      paint();
+      var out = '已导入 <b>' + r.list.length + '</b> 条：新增 ' + m.added + ' 条、更新 ' + m.updated +
+        ' 条' + (m.same ? '、无变化 ' + m.same + ' 条' : '') + '。当前生效基价 <b>' + m.total + '</b> 个编码。';
+      if (r.bad.length) out += '<br><span class="qb-msg err">有 ' + r.bad.length + ' 行找到编码但没读到基价，已跳过：' + esc(r.bad.slice(0, 3).join(' / ')) + (r.bad.length > 3 ? ' …' : '') + '</span>';
+      msg.className = 'qb-msg ok';
+      msg.innerHTML = out;
+
+      // 有清单则立即重算，方便当场看到「估」消失
+      var hasRows = ($('inpRows').value || '').trim().length > 0;
+      var tv = parseFloat(($('inpTarget').value || '').replace(/[^\d.]/g, ''));
+      if (hasRows && tv > 0) {
+        setTimeout(run, 120);
+        msg.innerHTML += '<br>正在按新基价重新组价…';
+      }
+    }
+
+    $('qbApply').addEventListener('click', apply);
+
+    $('qbClear').addEventListener('click', function () {
+      if (!Q.stats().local) { $('qbMsg').className = 'qb-msg'; $('qbMsg').textContent = '当前没有本地补充的基价。'; return; }
+      if (!confirm('清空浏览器本地补充的 ' + Q.stats().local + ' 条基价？内置基价不受影响。')) return;
+      Q.clearLocal();
+      paint();
+      $('qbMsg').className = 'qb-msg';
+      $('qbMsg').textContent = '已清空本地补充，恢复为内置基价。';
+      if (state.res) setTimeout(run, 120);
+    });
+
+    // 从 Excel / CSV 读取：把前两列（编码、基价）拼成文本走同一套解析
+    $('qbFileBtn').addEventListener('click', function () { $('qbFile').click(); });
+    $('qbFile').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      if (typeof XLSX === 'undefined') { alert('Excel 组件未加载，请刷新页面后重试'); return; }
+      $('qbFileInfo').textContent = '读取中…';
+      var rd = new FileReader();
+      rd.onload = function (ev) {
+        try {
+          var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          var ws = wb.Sheets[wb.SheetNames[0]];
+          var aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+          var lines = aoa.map(function (r) { return r.join('\t'); }).join('\n');
+          $('qbText').value = lines;
+          $('qbFileInfo').textContent = '已读入 ' + f.name + '（' + aoa.length + ' 行），确认后点「导入并合并」';
+        } catch (e) {
+          $('qbFileInfo').textContent = '';
+          alert('读取失败：' + e.message);
+        }
+        $('qbFile').value = '';
+      };
+      rd.onerror = function () { $('qbFileInfo').textContent = ''; alert('文件读取失败，请重试'); };
+      rd.readAsArrayBuffer(f);
+    });
+  }
+
   /* ---------------- 绑定 ---------------- */
   function init() {
+    initQbase();
     renderTabs();
     initUpload();
     initVer();

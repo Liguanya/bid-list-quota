@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="build" content="20261207l">
+<meta name="build" content="20261207m">
 <title>AI 投标赋能平台 · 商务标智能组价</title>
-<link rel="stylesheet" href="css/style.css?v=20261207l">
+<link rel="stylesheet" href="css/style.css?v=20261207m">
 <script>
 /* 构建自愈：index.html 自身会被浏览器/CDN 缓存 10 分钟，导致「服务器已更新但页面还是旧脚本」。
    启动时用带时间戳的请求取 version.txt，与本地 BUILD 不一致就带 ?v= 重载一次（每版只重载一次，避免循环）。 */
 (function () {
-  var BUILD = '20261207l';
+  var BUILD = '20261207m';
   try {
     if (location.protocol === 'file:') return;                    // 本地 file:// 调试不做自愈
     if (sessionStorage.getItem('bid_build') === BUILD) return;     // 本版已重载过
@@ -126,6 +126,7 @@
     <div class="actions">
       <button class="btn primary" id="btnRun">解析并智能组价</button>
       <button class="btn ghost" id="btnDemo">载入示例清单</button>
+      <button class="btn ghost" id="btnQbase" type="button">定额基价库</button>
       <button class="btn ghost" id="btnClear">清空</button>
       <span class="parse-info" id="parseInfo"></span>
     </div>
@@ -172,6 +173,35 @@
   </section>
 </main>
 
+<!-- ============ 定额基价库 ============ -->
+<div class="modal hidden" id="qbModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>定额基价库 · 天津2020《安装工程预算基价》</h3>
+      <button type="button" class="modal-x" id="qbClose" title="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="qb-stat" id="qbStat">—</p>
+      <p class="qb-tip">
+        每行一条定额，只要该行能识别出「定额编码」和一个正数，就取该正数作为基价（元/定额单位）。<br>
+        支持 Tab / 逗号 / 空格分隔，可直接粘贴广联达「定额查询」界面整行复制的内容。
+      </p>
+      <textarea id="qbText" spellcheck="false" placeholder="8-210	273.37&#10;7-74	自动喷水灭火系统管网水冲洗 公称直径150mm以内	100m	1350.83&#10;8-11	室外管道 镀锌钢管（螺纹连接） 公称直径150mm以内	10m	343.34"></textarea>
+      <div class="qb-row">
+        <input type="file" id="qbFile" accept=".xlsx,.xls,.csv" hidden>
+        <button class="btn ghost sm" id="qbFileBtn" type="button">从 Excel / CSV 读取</button>
+        <span class="hint" id="qbFileInfo"></span>
+      </div>
+      <div class="qb-msg" id="qbMsg"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="qbClear" type="button">清空本地补充</button>
+      <button class="btn ghost" id="qbCancel" type="button">关闭</button>
+      <button class="btn primary" id="qbApply" type="button">导入并合并</button>
+    </div>
+  </div>
+</div>
+
 <footer class="foot">
   <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v1.1</span></span>
   <span>价格参考：天津市 2026 年造价信息价及市场价 · 单价 = 主材/设备费 + Σ定额安装费 · 合价 = 工程量 × 单价</span>
@@ -179,13 +209,14 @@
 
 </div>
 
-<script src="js/xlsx.full.min.js?v=20261207l"></script>
-<script src="js/data.js?v=20261207l"></script>
-<script src="js/rules.js?v=20261207l"></script>
-<script src="js/algo.js?v=20261207l"></script>
-<script src="js/export.js?v=20261207l"></script>
-<script src="js/importer.js?v=20261207l"></script>
-<script src="js/auth.js?v=20261207l"></script>
-<script src="js/app.js?v=20261207l"></script>
+<script src="js/xlsx.full.min.js?v=20261207m"></script>
+<script src="js/data.js?v=20261207m"></script>
+<script src="js/rules.js?v=20261207m"></script>
+<script src="js/qbase.js?v=20261207m"></script>
+<script src="js/algo.js?v=20261207m"></script>
+<script src="js/export.js?v=20261207m"></script>
+<script src="js/importer.js?v=20261207m"></script>
+<script src="js/auth.js?v=20261207m"></script>
+<script src="js/app.js?v=20261207m"></script>
 </body>
 </html>
