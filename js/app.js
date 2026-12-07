@@ -174,7 +174,11 @@
       });
     });
     if (estCnt > 0) {
-      warns.push('有 <b>' + estCnt + ' 条</b>定额的安装费暂按估算兜底（已校准 ' + calCnt + ' 条），表中标「估」；提供广联达分部分项导出即可批量校准基价。');
+      var QB = (window.BID_RULES && window.BID_RULES.QUOTA_BASE) || {};
+      var qbCodes = Object.keys(QB).join(' / ');
+      warns.push('有 <b>' + estCnt + ' 条</b>定额安装费仍为估算（表中标「估」）；已按天津2025定额基价校准 ' + calCnt +
+        ' 条，覆盖 ' + Object.keys(QB).length + ' 个定额编码' + (qbCodes ? '（' + qbCodes + '）' : '') +
+        '。提供广联达「分部分项」导出即可批量校准剩余定额。');
     }
     var k = res.bid.k;
     if (k > 3 || k < 0.5) {
@@ -209,7 +213,7 @@
             '<td rowspan="' + subs.length + '">' + esc(it.unit) + '</td>' +
             '<td class="num" rowspan="' + subs.length + '">' + fmt(it.qty, 4) + '</td>' +
             '<td class="num" rowspan="' + subs.length + '">' + (it.matPrice > 0 ? fmt(it.matPrice) : '—') + '</td>' +
-            '<td class="num strong" rowspan="' + subs.length + '">' + fmt(price) + '</td>' +
+            '<td class="num strong" rowspan="' + subs.length + '" title="' + price.toFixed(4) + ' 元/' + esc(it.unit) + '">' + fmt(price, 4) + '</td>' +
             '<td class="num strong" rowspan="' + subs.length + '">' + fmt(amt) + '</td>';
         }
         tr.innerHTML = head +
@@ -400,7 +404,7 @@
   function initVer() {
     var el = $('verTag');
     var R = window.BID_RULES;
-    el.textContent = 'v1.2 · 构建 20261207k · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+    el.textContent = 'v1.2 · 构建 20261207l · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
       ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 
