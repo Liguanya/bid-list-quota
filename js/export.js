@@ -125,7 +125,8 @@
       } else {
         var qcode = isFb ? it.quota : String(it.quota).split('~')[0];
         rows.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
-          qcode, '定额行', it.quotaName || it.name, '', it.unit, r4(it.qty), '', '']);
+          qcode, '定额行', it.quotaName || it.name, '', it.quotaUnit || it.unit,
+          r4(it.qty * (it.quotaFactor || 1)), '', '']);
         pushMat();
       }
     });

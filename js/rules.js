@@ -207,6 +207,10 @@
       main = '7-' + (1 + i);
       mainName = '室内管道 镀锌钢管(螺纹连接) 公称直径' + tdns[i] + 'mm以内';
       subs.push({ code: main, name: mainName, kind: 'pipe', unit: '10m', factor: 0.1 });
+      var th = hydrant ? '8-490' : '7-70';
+      var thName = (hydrant ? '管道消毒冲洗 公称直径50mm以内' : '自动喷水灭火系统管网水冲洗 公称直径50mm以内');
+      extra.push(th); extraName.push(thName);
+      subs.push({ code: th, name: thName, kind: 'flush', unit: '100m', factor: 0.01 });
     } else {
       var gdns = [65, 80, 100, 125, 150, 200, 250], gi = nearIdx(gdns, d);
       main = '8-' + (206 + gi);
@@ -370,13 +374,14 @@
 
     /* ② 套管（原版 6-3003~ / 6-2977~ / 6-3029~） */
     if (/套管/.test(name)) {
-      var sd = dn || 100, kind, q2, qn2;
+      var sd = dn || 100, kind, q2, qn2, extra = [], extraName = [];
       if (/柔性防水/.test(txt)) {
         var fdns = [50, 65, 80, 100, 125, 150, 200, 250, 300, 350, 400, 450, 500], fi = nearIdx(fdns, sd);
         q2 = '6-' + (2977 + fi); qn2 = '柔性防水套管制作 公称直径' + fdns[fi] + 'mm以内';
       } else if (/刚性防水|防水套管/.test(txt)) {
         var rdns = [50, 65, 80, 100, 125, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 1000], ri = nearIdx(rdns, sd);
         q2 = '6-' + (3003 + ri); qn2 = '刚性防水套管制作 公称直径' + rdns[ri] + 'mm以内';
+        extra = ['6-3023']; extraName = ['刚性防水套管安装 公称直径' + rdns[ri] + 'mm以内'];
       } else {
         var gdns2 = [50, 65, 80, 100, 125, 150, 200, 250, 300], gi2 = nearIdx(gdns2, sd);
         q2 = '6-' + (3029 + gi2); qn2 = '一般穿墙套管制作、安装 公称直径' + gdns2[gi2] + 'mm以内';
@@ -384,14 +389,17 @@
       var sdn = [50, 65, 80, 100, 125, 150, 200, 250, 300], sps = [65, 85, 105, 140, 180, 220, 320, 420, 520];
       var mpS = sps[nearIdx(sdn, sd)];
       var insS = feeOf(INS.sleeve, sd);
-      return { ok: true, cat: 'sleeve', quota: q2, quotaName: qn2, unit: '个',
+      var subsS = [{ code: q2, name: qn2, kind: 'main', unit: '个', factor: 1 }];
+      for (var ei = 0; ei < extra.length; ei++) subsS.push({ code: extra[ei], name: extraName[ei], kind: 'sub', unit: '个', factor: 1 });
+      return { ok: true, cat: 'sleeve', quota: q2, quotaName: qn2, unit: '个', subs: subsS,
         matName: /防水/.test(txt) ? '钢制防水套管' : '钢套管', matPrice: mpS, ins: insS, base: r2(mpS + insS), note: '' };
     }
 
     /* ③ 支架 / 保温 */
     if (/支架|支吊架/.test(name)) {
       var mpB = T.aux.bracket.steel;
-      return { ok: true, cat: 'bracket', quota: '7-138', quotaName: '管道支吊架制作、安装（100kg）', unit: 'kg',
+      return { ok: true, cat: 'bracket', quota: '7-138', quotaName: '管道支吊架制作、安装 管道支吊架', unit: 'kg',
+        quotaUnit: '100kg', quotaFactor: 0.01,
         matName: '型钢（角钢、槽钢）', matPrice: mpB, ins: INS.bracket, base: r2(mpB + INS.bracket), note: '' };
     }
     if (/保温|绝热/.test(name) && /m3|立方米|m³/i.test(unit)) {

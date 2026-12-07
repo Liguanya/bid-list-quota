@@ -152,7 +152,8 @@
           price: rr.base * ff, quota: rr.quota || 'A-补项', quotaName: rr.quotaName || item.name,
           hit: rr.fallback ? 'fallback' : 'rule', factor: ff,
           subs: rr.subs || null, matName: rr.matName || '', matPrice: rr.matPrice || 0,
-          matUnit: rr.matUnit || 'm', matFactor: rr.matFactor || 1,
+          matUnit: rr.matUnit || item.unit, matFactor: rr.matFactor || 1,
+          quotaUnit: rr.quotaUnit || item.unit, quotaFactor: rr.quotaFactor || 1,
           ruleInfo: { cat: rr.cat, matName: rr.matName, matPrice: rr.matPrice, ins: rr.ins, note: rr.note }
         };
       }
@@ -221,8 +222,10 @@
       it.subs = p.subs || null;
       it.matName = p.matName || '';
       it.matPrice = p.matPrice || 0;
-      it.matUnit = p.matUnit || 'm';
+      it.matUnit = p.matUnit || it.unit;
       it.matFactor = p.matFactor || 1;
+      it.quotaUnit = p.quotaUnit || it.unit;
+      it.quotaFactor = p.quotaFactor || 1;
       it.ruleInfo = p.ruleInfo || null;
       it.baseAmt = r2(it.qty * it.basePrice);
       items.push(it);
