@@ -147,7 +147,8 @@
     signal:  { dns: [50, 65, 80, 100, 125, 150, 200], prices: [115, 150, 190, 245, 320, 400, 620] },
     wetAlarm:{ dns: [80, 100, 125, 150, 200], prices: [1500, 1800, 2200, 2600, 3600] },
     waterHammer: { dns: [50, 65, 80, 100, 125, 150, 200, 300], prices: [380, 480, 620, 780, 980, 1266.89, 1680, 2600] },
-    holdPressure: { dns: [50, 65, 80, 100, 125, 150, 200], prices: [800, 1000, 1400, 2200, 2800, 3600, 5200] }
+    holdPressure: { dns: [50, 65, 80, 100, 125, 150, 200], prices: [800, 1000, 1400, 2200, 2800, 3600, 5200] },
+    flex: { dns: [50, 65, 80, 100, 125, 150, 200], prices: [68, 85, 105, 130, 180, 265, 390] }
   };
   function tablePrice(tb, dn) {
     var r = tierPrice(tb.dns.map(function (d, i) { return { max: d, price: tb.prices[i] }; }), dn);
@@ -180,10 +181,10 @@
     if (kind === 'level') return { price: tablePrice({ dns: [50, 80, 100, 150, 200], prices: [680, 980, 1250, 1900, 2900] }, dn), label: '液压水位控制阀' };
     if (kind === 'solenoid') { var s = T.valve.solenoid; return { price: tablePrice(s, dn), label: '电磁阀' }; }
     if (VALVE_MAT[kind]) {
-      var nm = { reduce: '减压阀', signal: '信号阀', wetAlarm: '湿式报警阀', waterHammer: '水锤消除器', holdPressure: '持压泄压阀' }[kind];
+      var nm = { reduce: '减压阀', signal: '信号阀', wetAlarm: '湿式报警阀', waterHammer: '水锤消除器', holdPressure: '持压泄压阀', flex: '橡胶软接头' }[kind];
       return { price: tablePrice(VALVE_MAT[kind], dn), label: nm };
     }
-    var map = { flex: 'butterfly', strainer: 'strainer', check: 'check', gate: 'gate', butterfly: 'butterfly', ball: 'ball', globe: 'globe' };
+    var map = { strainer: 'strainer', check: 'check', gate: 'gate', butterfly: 'butterfly', ball: 'ball', globe: 'globe' };
     var k = map[kind] || 'globe';
     var info = T.valve.info[k];
     if (info && info.dns && info.dns.length) {
@@ -281,7 +282,7 @@
   var FB = [
     { re: /残值/, name: '材料设备残值扣除', unit: '项', price: 0, ins: 2000 },
     { re: /修补|恢复|封堵/, name: '拆除后修补', unit: '项', price: 800, ins: 2200 },
-    { re: /拆除/, name: '拆除（管道/设备）', unit: 'm', price: 8, ins: 14 },
+    { re: /拆除/, name: '拆除（管道/设备）', unit: 'm', price: 8, ins: 14, unitAware: true },
     { re: /电伴热/, name: '电伴热带', unit: 'm', price: 38, ins: 12 },
     { re: /灭火器.*(ABC5|5KG|5kg)/, name: '手提式磷酸铵盐干粉灭火器 MF/ABC5', unit: '具', price: 180, ins: 8 },
     { re: /灭火器.*(ABC3|3KG|3kg)/, name: '手提式磷酸铵盐干粉灭火器 MF/ABC3', unit: '具', price: 120, ins: 8 },
@@ -291,11 +292,26 @@
     { re: /稳压装置|稳压设备|增压稳压/, name: '消防增压稳压设备', unit: '套', price: 12000, ins: 1200 },
     { re: /流量仪表|流量计/, name: '流量仪表', unit: '台', price: 4500, ins: 320 },
     { re: /压力开关/, name: '压力开关', unit: '个', price: 260, ins: 35 },
-    { re: /末端试水/, name: '末端试水装置（含试水接头、压力表、截止阀）', unit: '组', price: 320, ins: 70 },
-    { re: /拆除.*(设备|风机|箱|柜|器具)/, name: '拆除（设备/器具）', unit: '项', price: 600, ins: 1800 }
+    { re: /末端试水/, name: '末端试水装置（含试水接头、压力表、截止阀）', unit: '组', price: 320, ins: 70 }
   ];
-  function fbOf(txt, name) {
-    for (var i = 0; i < FB.length; i++) if (FB[i].re.test(txt)) return FB[i];
+  /* 拆除类：按计量单位区分「管道/线槽（每 m）」与「设备/器具（每台套）」，
+     避免项目特征里出现「设备」二字就把 1000 多米管道拆除按整套 2000 元计列 */
+  var UNIT_M = /^(m|m2|m3|米|平方米|立方米|kg|t|根|延长米)$/i;
+  function fbOf(txt, name, unit) {
+    var u = S(unit).replace(/\s/g, '');
+    var i, f;
+    /* 第一遍只看「项目名称」：项目特征常被招标文件模板串行复用（如管道拆除行写着「残值扣除」），
+       不能让特征文本覆盖名称语义 */
+    for (i = 0; i < FB.length; i++) if (FB[i].re.test(S(name))) return FB[i];
+    /* 第二遍再看「名称 + 项目特征」 */
+    for (i = 0; i < FB.length; i++) {
+      f = FB[i];
+      if (!f.re.test(txt)) continue;
+      if (f.unitAware && !UNIT_M.test(u)) {
+        return { name: '拆除（设备/器具）', unit: u || '项', price: 600, ins: 1800 };
+      }
+      return f;
+    }
     return null;
   }
   function gasPrice(txt) {
@@ -485,10 +501,9 @@
     }
 
     /* ⑨ 补项（合理主材设备价，仍标补项待复核） */
-    var fb = fbOf(txt, name);
+    var fb = fbOf(txt, name, unit);
     if (fb) {
       var mpF = fb.price;
-      if (/残值/.test(txt)) mpF = 0;
       return { ok: true, cat: 'fallback', quota: '', quotaName: fb.name, unit: fb.unit || unit,
         matName: fb.name, matPrice: mpF, ins: fb.ins, base: r2(mpF + fb.ins), fallback: true, note: '无对应定额子目，按合理主材价＋安装费估算' };
     }

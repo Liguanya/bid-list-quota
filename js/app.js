@@ -316,7 +316,7 @@
       // 示例总价按本清单基准总价 ×1.08 反算，避免总体系数偏离过大触发告警
       var guess = { water: 1280000, hvac: 3600000, elec: 5800000, fire: 960000, intell: 2400000, build: 12800000, struct: 9800000 };
       try {
-        var items = A.parseRows(rows, D.PROFS[state.prof]);
+        var items = A.parseRows(rows, D.PROFS[state.prof], state.prof);
         var bt = 0;
         for (var i = 0; i < items.length; i++) bt += items[i].qty * items[i].basePrice;
         if (bt > 0) guess[state.prof] = Math.round(bt * 1.08 / 100) * 100;
