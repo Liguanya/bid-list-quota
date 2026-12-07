@@ -107,25 +107,26 @@
       var subs = it.subs;
       var isFb = !it.quota || it.quota === '—' || it.quota === 'A-补项' || /^A-\d+$/.test(it.quota);
 
-      /* ② 定额行：按子目拆开（管道 = 主定额 + 沟槽管件×3 + 冲洗） */
-      if (subs && subs.length) {
-        subs.forEach(function (sb) {
-          rows.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
-            sb.code, '定额行', sb.name, '', sb.unit, r4(it.qty * (sb.factor || 0)), '', '']);
-        });
-      } else {
-        var qcode = isFb ? it.quota : String(it.quota).split('~')[0];
-        var qname = (it.quotaName || it.name) + (isFb ? '' : '');
-        rows.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
-          qcode, '定额行', qname, '', it.unit, r4(it.qty), '', '']);
-      }
-
-      /* ③ 子目下设备（主材行）：编码 Z00741-NNN，写入主材价 */
-      if (it.matPrice > 0) {
+      /* ② 定额行：按子目拆开（管道 = 主定额 + 沟槽管件×3 + 冲洗）
+         ③ 主材行紧跟主定额（与原版一致：清单行 → 主定额 → 子目下设备 → 管件×3 → 冲洗） */
+      function pushMat() {
+        if (!(it.matPrice > 0)) return;
         zseq++;
         rows.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
           'Z00741-' + String(zseq).padStart(3, '0'), '子目下设备', it.name, '',
           it.matUnit || it.unit, r4(it.qty), num2(it.matPrice), '']);
+      }
+      if (subs && subs.length) {
+        subs.forEach(function (sb, k) {
+          rows.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
+            sb.code, '定额行', sb.name, '', sb.unit, r4(it.qty * (sb.factor || 0)), '', '']);
+          if (k === 0) pushMat();
+        });
+      } else {
+        var qcode = isFb ? it.quota : String(it.quota).split('~')[0];
+        rows.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
+          qcode, '定额行', it.quotaName || it.name, '', it.unit, r4(it.qty), '', '']);
+        pushMat();
       }
     });
 
