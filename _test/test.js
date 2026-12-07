@@ -1,6 +1,8 @@
 /* 算法压力测试：在 Node 下直接跑，验证核心约束 */
 const path = require('path');
+global.window = global;
 const D = require('../js/data.js');
+require('../js/rules.js');
 const A = require('../js/algo.js');
 
 function mkRows(profKey, n) {

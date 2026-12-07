@@ -134,7 +134,21 @@
   }
 
   /* ---------------- 单项基准价 ---------------- */
-  function priceItem(item, prof) {
+  function priceItem(item, prof, profKey) {
+    // ① 定额匹配内核（原版照抄概预算站：名称识别 → 类别 DEF → 定额子目 → 主材价）
+    var RB = (typeof window !== 'undefined' ? window : global).BID_RULES;
+    if (RB && prof && profKey) {
+      var rr = null;
+      try { rr = RB.match({ name: item.name, feature: item.feature, unit: item.unit }, profKey); } catch (e) { rr = null; }
+      if (rr && rr.base > 0) {
+        var ff = featureFactor(item.feature);
+        return {
+          price: rr.base * ff, quota: rr.quota || 'A-补项', quotaName: rr.quotaName || item.name,
+          hit: rr.fallback ? 'fallback' : 'rule', factor: ff,
+          ruleInfo: { cat: rr.cat, matName: rr.matName, matPrice: rr.matPrice, ins: rr.ins, note: rr.note }
+        };
+      }
+    }
     var mr = matchRule(item, prof);
     var price = 0, quota = '', quotaName = '', hit = mr.hit;
     if (mr.rule) {
@@ -170,7 +184,7 @@
 
   /* ---------------- 清单解析 ---------------- */
   // 输入 6 列：序号 编码 名称 特征 单位 工程量
-  function parseRows(rows, prof) {
+  function parseRows(rows, prof, profKey) {
     var items = [];
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i];
@@ -191,11 +205,12 @@
         unit: unit || '项',
         qty: qty
       };
-      var p = priceItem(it, prof);
+      var p = priceItem(it, prof, profKey);
       it.basePrice = r4(p.price);
       it.quota = p.quota;
       it.quotaName = p.quotaName;
       it.hit = p.hit;
+      it.ruleInfo = p.ruleInfo || null;
       it.baseAmt = r2(it.qty * it.basePrice);
       items.push(it);
     }
@@ -453,7 +468,7 @@
     if (!isFinite(n) || n < 1) n = 1;
     if (n > 50) n = 50;
 
-    var items = parseRows(rows, prof);
+    var items = parseRows(rows, prof, profKey);
     if (!items.length) throw new Error('未识别到有效清单行，请检查粘贴内容');
     var zeroQty = items.filter(function (it) { return !(it.qty > 0); });
     if (zeroQty.length === items.length) throw new Error('全部清单工程量均为 0，无法组价');
@@ -516,6 +531,7 @@
         baseTotal: r2(bid.baseTotal),
         k: bid.k,
         fallback: items.filter(function (it) { return it.hit === 'fallback'; }).length,
+        rule: items.filter(function (it) { return it.hit === 'rule'; }).length,
         code9: items.filter(function (it) { return it.hit === 'code9'; }).length,
         chapter: items.filter(function (it) { return it.hit === 'chapter'; }).length,
         kw: items.filter(function (it) { return it.hit === 'kw'; }).length,

@@ -38,6 +38,7 @@
       var el = document.createElement('button');
       el.className = 'tab' + (key === state.prof ? ' active' : '');
       el.dataset.key = key;
+      p.__key = key;
       el.innerHTML = '<span class="ic">' + p.icon + '</span>' + p.label;
       el.addEventListener('click', function () {
         state.prof = key;
@@ -45,12 +46,19 @@
         document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
         el.classList.add('active');
         $('panelResult').classList.add('hidden');
-        $('profHint').textContent = '当前专业：' + p.label + ' · 已内置 ' + Object.keys(p.codes).length + ' 条定额匹配规则';
+        $('profHint').textContent = hintOf(p);
       });
       box.appendChild(el);
     });
-    $('profHint').textContent = '当前专业：' + D.PROFS[state.prof].label +
-      ' · 已内置 ' + Object.keys(D.PROFS[state.prof].codes).length + ' 条定额匹配规则';
+    $('profHint').textContent = hintOf(D.PROFS[state.prof]);
+  }
+
+  function hintOf(p) {
+    var R = window.BID_RULES;
+    if (R && (p.__key === 'water' || p.__key === 'fire')) {
+      return '当前专业：' + p.label + ' · 定额匹配内核 ' + R.VERSION + '（' + R.coverage() + '，名称识别优先）';
+    }
+    return '当前专业：' + p.label + ' · 已内置 ' + Object.keys(p.codes).length + ' 条定额匹配规则';
   }
 
   /* ---------------- 粘贴解析 ---------------- */
@@ -148,7 +156,7 @@
       warns.push('投标合计与输入总造价相差 <b>' + fmt(diff) + ' 元</b>，已尽力配平（大工程量下的分位尾差）。');
     }
     if (s.fallback > 0) {
-      warns.push('有 <b>' + s.fallback + ' 项</b>未命中定额规则，已按单位类型估算基准价（表中标注「补项」），建议人工复核。');
+      warns.push('有 <b>' + s.fallback + ' 项</b>为成套设备/拆除类，无对应定额子目（表中标注「补项」），已按合理主材设备价＋安装费估算，建议按厂家询价复核。');
     }
     if (res.check.remain.length) {
       warns.push('有 <b>' + res.check.remain.length + ' 项</b>的价格唯一性未能完全满足，建议点击「解析并智能组价」重新生成。');
@@ -168,6 +176,7 @@
     var tb = $('tbody');
     tb.innerHTML = '';
     var tagMap = {
+      rule: ['rule', '定额'],
       code9: ['code9', '定额'],
       chapter: ['chapter', '章节'],
       kw: ['kw', '关键词'],
@@ -199,6 +208,7 @@
     });
 
     var hitParts = [];
+    if (s.rule) hitParts.push('内核 ' + s.rule);
     if (s.code9) hitParts.push('精确 ' + s.code9);
     if (s.chapter) hitParts.push('章节 ' + s.chapter);
     if (s.kw) hitParts.push('关键词 ' + s.kw);
@@ -231,16 +241,18 @@
       ['12', '031005001001', '离心式水泵', '流量 30m³/h 扬程 45m 功率 7.5kW', '台', '4']
     ],
     hvac: [
-      ['1', '030108006001', '风机盘管', '型号：FP-51 风量 510m³/h 制冷量 2.7kW 明装', '台', '86'],
-      ['2', '030108001001', '轴流风机', '风量 4000m³/h 全压 300Pa 功率 1.1kW', '台', '12'],
+      ['1', '030701004001', '风机盘管', '型号：FP-51 风量 510m³/h 制冷量 2.7kW 吊顶式', '台', '86'],
+      ['2', '030701301001', '轴流风机', '风量 4000m³/h 全压 300Pa 功率 1.1kW', '台', '12'],
       ['3', '030702001001', '碳钢通风管道', '材质：镀锌钢板 板厚1.0mm 咬口连接 含法兰', 'm2', '680'],
       ['4', '030702001002', '碳钢通风管道', '材质：镀锌钢板 板厚0.75mm 咬口连接 含法兰', 'm2', '420'],
       ['5', '030703001001', '防火阀', '规格：630×320 70℃熔断 含执行机构', '个', '26'],
       ['6', '030703007001', '双层百叶风口', '规格：400×200 铝合金 含调节阀', '个', '64'],
       ['7', '030703020001', '消声器', '规格：800×400 阻抗复合式', '个', '8'],
-      ['8', '031208002001', '管道支架', '材质：型钢 制作安装 除锈刷油', 'kg', '1860'],
-      ['9', '030701014001', '冷却塔', '流量 200m³/h 方形横流式 含风机', '台', '3'],
-      ['10', '030109001001', '多联机室外机', '制冷量 68kW 变频 含冷媒管', '台', '5']
+      ['8', '031301005001', '管道支架', '材质：型钢 制作安装 除锈刷油', 'kg', '1860'],
+      ['9', '030112008001', '冷却塔', '流量 200m³/h 方形横流式 含风机', '台', '3'],
+      ['10', '030701003001', '多联机室外机', '制冷量 68kW 变频 含冷媒管', '台', '5'],
+      ['11', '030701005001', '变风量末端装置', '型号：VAV-500 风量 500m³/h 压力无关型', '台', '18'],
+      ['12', '030703021001', '静压箱', '规格：1200×1100×400 镀锌钢板 内衬吸声棉', '个', '4']
     ],
     elec: [
       ['1', '030404017001', '照明配电箱', '型号：AL1 暗装 含断路器及端子', '台', '24'],
@@ -363,7 +375,9 @@
 
   function initVer() {
     var el = $('verTag');
-    if (el) el.textContent = 'v1.1 · 构建 20261204d · 导入器 ' + ((IMP && IMP.VERSION) || '未加载');
+    var R = window.BID_RULES;
+    el.textContent = 'v1.2 · 构建 20261207b · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+      ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 
   function initUpload() {
