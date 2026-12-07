@@ -294,6 +294,8 @@ tbody td.ellip { max-width: 340px; overflow: hidden; text-overflow: ellipsis; wh
 .w-r { width: 88px; }
 .w-fr { width: 158px; white-space: nowrap; }
 .w-t { width: 74px; }
+.w-qc { width: 88px; }
+.w-qn { width: 260px; }
 
 .tag {
   display: inline-block; padding: 1px 8px; border-radius: 999px;

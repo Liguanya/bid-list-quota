@@ -407,6 +407,7 @@
 
   /* 结构站与建筑站同母本，复用规则，仅标签不同 */
   var STRUCT = JSON.parse(JSON.stringify(BUILD));
+  STRUCT.kw = BUILD.kw;              // 深拷贝会把正则变成空对象，关键词表须沿用同一份正则
   STRUCT.label = '结构'; STRUCT.icon = '🔩'; STRUCT.color = '#78716c';
 
   /* ============================================================

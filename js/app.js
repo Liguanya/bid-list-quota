@@ -56,7 +56,7 @@
   function hintOf(p) {
     var R = window.BID_RULES;
     if (R && (p.__key === 'water' || p.__key === 'fire')) {
-      return '当前专业：' + p.label + ' · 定额匹配内核 ' + R.VERSION + '（' + R.coverage() + '，名称识别优先）';
+      return '当前专业：' + p.label + ' · 定额匹配内核 ' + R.VERSION + '（' + R.coverage() + '，只按项目名称识别、不校验清单编码）';
     }
     return '当前专业：' + p.label + ' · 已内置 ' + Object.keys(p.codes).length + ' 条定额匹配规则';
   }
@@ -195,6 +195,8 @@
         '<td class="num">' + esc(it.seq) + '</td>' +
         '<td class="mono">' + esc(it.code12 || it.code) + '</td>' +
         '<td>' + esc(it.name) + '</td>' +
+        '<td class="mono">' + esc(it.quota || '—') + '</td>' +
+        '<td class="ellip" title="' + esc(it.quotaName) + '">' + esc(it.quotaName || '—') + '</td>' +
         '<td class="ellip" title="' + esc(it.feature) + '">' + esc(it.feature || '—') + '</td>' +
         '<td>' + esc(it.unit) + '</td>' +
         '<td class="num">' + fmt(it.qty, 4) + '</td>' +
@@ -376,7 +378,7 @@
   function initVer() {
     var el = $('verTag');
     var R = window.BID_RULES;
-    el.textContent = 'v1.2 · 构建 20261207d · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+    el.textContent = 'v1.2 · 构建 20261207e · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
       ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 

@@ -123,19 +123,19 @@
 
   /* ---------- 清单汇总（8 列） ---------- */
   function buildSummarySheet(items, prices) {
-    var head = ['序号', '项目编码', '项目名称', '项目特征', '计量单位', '工程量', '综合单价(元)', '合价(元)', '占比(%)'];
+    var head = ['序号', '项目编码', '项目名称', '定额编码', '定额名称', '项目特征', '计量单位', '工程量', '综合单价(元)', '合价(元)', '占比(%)'];
     var rows = [head];
     var total = 0;
     items.forEach(function (it, i) { total += num2(it.qty * prices[i]); });
     items.forEach(function (it, i) {
       var amt = num2(it.qty * prices[i]);
       rows.push([
-        it.seq, it.code12 || it.code, it.name, it.feature, it.unit, it.qty,
+        it.seq, it.code12 || it.code, it.name, it.quota || '—', it.quotaName || '—', it.feature, it.unit, it.qty,
         num2(prices[i]), amt, total > 0 ? pct(amt / total) : 0
       ]);
     });
     rows.push([]);
-    rows.push(['合计', '', '', '', '', '', '', num2(total), 100]);
+    rows.push(['合计', '', '', '', '', '', '', '', num2(total), 100]);
     return rows;
   }
 
@@ -151,7 +151,7 @@
 
     var sm = buildSummarySheet(res.items, res.bid.prices);
     var ws2 = XLSX.utils.aoa_to_sheet(sm);
-    ws2['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 34 }, { wch: 46 }, { wch: 8 }, { wch: 12 }, { wch: 13 }, { wch: 15 }, { wch: 9 }];
+    ws2['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 34 }, { wch: 11 }, { wch: 42 }, { wch: 46 }, { wch: 8 }, { wch: 12 }, { wch: 13 }, { wch: 15 }, { wch: 9 }];
     XLSX.utils.book_append_sheet(wb, ws2, '清单汇总');
 
     XLSX.writeFile(wb, '投标文件_' + res.prof.label + '_' + today() + '.xlsx');
@@ -189,7 +189,7 @@
   function exportCheck(res) {
     var XLSX = global.XLSX;
     var n = res.pals.length;
-    var head = ['序号', '项目名称', '投标文件单价'];
+    var head = ['序号', '项目名称', '定额编码', '定额名称', '投标文件单价'];
     for (var k = 1; k <= n; k++) {
       head.push('参考报价文件' + k + '单价');
       head.push('参考报价文件' + k + '与投标文件价差比例(%)');
@@ -198,7 +198,7 @@
 
     res.items.forEach(function (it, i) {
       var base = res.bid.prices[i];
-      var line = [it.seq, it.name, num2(base)];
+      var line = [it.seq, it.name, it.quota || '—', it.quotaName || '—', num2(base)];
       res.pals.forEach(function (pal) {
         var p = pal.prices[i];
         line.push(num2(p));
@@ -209,7 +209,7 @@
 
     // 汇总行：各份总价 + 相对投标总价的偏差
     rows.push([]);
-    var sumLine = ['汇总', '总价(元)', num2(res.bidTotal)];
+    var sumLine = ['汇总', '总价(元)', '', '', num2(res.bidTotal)];
     res.pals.forEach(function (pal) {
       sumLine.push(num2(pal.total));
       sumLine.push(pct(pal.total / res.bidTotal - 1));
@@ -217,12 +217,12 @@
     rows.push(sumLine);
 
     // 参考报价平均行：验证「全部参考报价平均值 = 投标总价」
-    var avgLine = ['参考报价平均', '平均总价(元)', num2(res.palAvg), '与投标价偏差(%)', pct(res.palAvg / res.bidTotal - 1)];
+    var avgLine = ['参考报价平均', '平均总价(元)', '', '', num2(res.palAvg), '与投标价偏差(%)', pct(res.palAvg / res.bidTotal - 1)];
     for (var a2 = 0; a2 < n; a2++) avgLine.push('', '');
     rows.push(avgLine);
 
     var ws = XLSX.utils.aoa_to_sheet(rows);
-    var cols = [{ wch: 8 }, { wch: 34 }, { wch: 14 }];
+    var cols = [{ wch: 8 }, { wch: 34 }, { wch: 11 }, { wch: 42 }, { wch: 14 }];
     for (var j = 0; j < n; j++) cols.push({ wch: 13 }, { wch: 20 });
     ws['!cols'] = cols;
 

@@ -98,26 +98,32 @@
     return String(code || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
   }
 
+  /* 清单编码只作参考：用户上传的编码/名称/特征原样照搬，编码与定额并无对应关系，
+     故匹配顺序为「项目名称关键词 → 项目特征关键词 → 编码章节兜底」，
+     与概预算智能组价平台一致（只按名称识别，不校验清单编码与定额是否匹配）。 */
   function matchRule(item, prof) {
-    var c = normCode(item.code);
-    if (!c) c = normCode(item.name);
-    // 1. 前 9 位精确
-    if (c.length >= 9) {
-      var k9 = c.slice(0, 9);
-      if (prof.codes[k9]) return { rule: prof.codes[k9], hit: 'code9' };
+    var name = item.name || '';
+    var txt = name + ' ' + (item.feature || '');
+    // 1. 项目名称关键词（主口径）
+    if (prof.kw) {
+      var w, i;
+      for (i = 0; i < prof.kw.length; i++) {
+        w = prof.kw[i];
+        if (w && w.re && typeof w.re.test === 'function' && w.re.test(name)) return { rule: w, hit: 'kw' };
+      }
+      // 2. 项目名称未命中时，再看项目特征关键词
+      for (i = 0; i < prof.kw.length; i++) {
+        w = prof.kw[i];
+        if (w && w.re && typeof w.re.test === 'function' && w.re.test(txt)) return { rule: w, hit: 'kw' };
+      }
     }
-    // 2. 前 6 位章节
+    // 3. 章节兜底（编码前 6 位对应分部均价，仅在名称无法识别时使用）
+    var c = normCode(item.code);
+    if (!c) c = normCode(name);
     if (c.length >= 6) {
       var k6 = c.slice(0, 6);
       if (prof.chapter && prof.chapter[k6] != null) {
-        return { rule: { n: item.name, u: item.unit, q: '—', p: { def: prof.chapter[k6] } }, hit: 'chapter' };
-      }
-    }
-    // 3. 名称关键词
-    var txt = (item.name || '') + ' ' + (item.feature || '');
-    if (prof.kw) {
-      for (var i = 0; i < prof.kw.length; i++) {
-        if (prof.kw[i].re.test(txt)) return { rule: prof.kw[i], hit: 'kw' };
+        return { rule: { n: name, u: item.unit, q: '—', p: { def: prof.chapter[k6] } }, hit: 'chapter' };
       }
     }
     return { rule: null, hit: 'none' };
