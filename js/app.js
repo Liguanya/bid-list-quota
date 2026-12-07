@@ -166,49 +166,60 @@
     if (s.zeroQty > 0) {
       warns.push('有 <b>' + s.zeroQty + ' 项</b>工程量为 0，其单价不参与总价配平。');
     }
+    var estCnt = 0, calCnt = 0;
+    res.items.forEach(function (it) {
+      (it.subRows || []).forEach(function (x) {
+        if (!(x.install > 0)) return;
+        if (x.cal) calCnt++; else estCnt++;
+      });
+    });
+    if (estCnt > 0) {
+      warns.push('有 <b>' + estCnt + ' 条</b>定额的安装费暂按估算兜底（已校准 ' + calCnt + ' 条），表中标「估」；提供广联达分部分项导出即可批量校准基价。');
+    }
     var k = res.bid.k;
     if (k > 3 || k < 0.5) {
-      warns.push('本次总体系数 <b>' + k.toFixed(3) + '</b>（输入总价 ÷ 基准总价），偏离幅度较大，单项综合单价可能与市场行情差异明显，建议核对清单是否漏项或总价是否填错。');
+      warns.push('本次总体系数 <b>' + k.toFixed(3) + '</b>（输入总价 ÷ 基准总价），偏离幅度较大，单项单价可能与市场行情差异明显，建议核对清单是否漏项或总价是否填错。');
     }
     var wb = $('warnBox');
     if (warns.length) { wb.innerHTML = warns.join('<br>'); wb.classList.remove('hidden'); }
     else wb.classList.add('hidden');
 
-    // 表格
+    // 表格：一个清单项套多个定额时，定额编码/名称/安装费分行罗列
     var tb = $('tbody');
     tb.innerHTML = '';
-    var tagMap = {
-      rule: ['rule', '定额'],
-      code9: ['code9', '定额'],
-      chapter: ['chapter', '章节'],
-      kw: ['kw', '关键词'],
-      fallback: ['fallback', '补项']
-    };
     var total = res.bidTotal;
     res.items.forEach(function (it, i) {
       var price = res.bid.prices[i];
       var amt = A.r2(it.qty * price);
-      var ratio = total > 0 ? amt / total : 0;
-      var rr = res.ratioRange[i];
-      var tg = tagMap[it.hit] || ['chapter', '—'];
-
-      var tr = document.createElement('tr');
-      tr.innerHTML =
-        '<td class="num">' + esc(it.seq) + '</td>' +
-        '<td class="mono">' + esc(it.code12 || it.code) + '</td>' +
-        '<td>' + esc(it.name) + '</td>' +
-        '<td class="mono">' + esc(it.quota || '—') + '</td>' +
-        '<td class="ellip" title="' + esc(it.quotaName) + '">' + esc(it.quotaName || '—') + '</td>' +
-        '<td class="ellip" title="' + esc(it.feature) + '">' + esc(it.feature || '—') + '</td>' +
-        '<td>' + esc(it.unit) + '</td>' +
-        '<td class="num">' + fmt(it.qty, 4) + '</td>' +
-        '<td class="num">' + fmt(it.basePrice) + '</td>' +
-        '<td class="num strong">' + fmt(price) + '</td>' +
-        '<td class="num">' + fmt(amt) + '</td>' +
-        '<td class="num">' + (ratio * 100).toFixed(2) + '%</td>' +
-        '<td class="num">' + (rr ? fmtPct(rr.min) + ' ~ ' + fmtPct(rr.max) : '—') + '</td>' +
-        '<td><span class="tag ' + tg[0] + '">' + tg[1] + '</span></td>';
-      tb.appendChild(tr);
+      var subs = it.subRows && it.subRows.length ? it.subRows : [{ code: it.quota, name: it.quotaName, unit: it.unit, qty: it.qty, install: it.insTotal, cal: false }];
+      subs.forEach(function (sb, k) {
+        var tr = document.createElement('tr');
+        if (k === 0) tr.className = 'grp-start';
+        var head = '';
+        if (k === 0) {
+          head =
+            '<td class="num" rowspan="' + subs.length + '">' + esc(it.seq) + '</td>' +
+            '<td class="mono" rowspan="' + subs.length + '">' + esc(it.code12 || it.code) + '</td>' +
+            '<td rowspan="' + subs.length + '">' + esc(it.name) + '</td>';
+        }
+        var tail = '';
+        if (k === 0) {
+          tail =
+            '<td class="ellip" rowspan="' + subs.length + '" title="' + esc(it.feature) + '">' + esc(it.feature || '—') + '</td>' +
+            '<td rowspan="' + subs.length + '">' + esc(it.unit) + '</td>' +
+            '<td class="num" rowspan="' + subs.length + '">' + fmt(it.qty, 4) + '</td>' +
+            '<td class="num" rowspan="' + subs.length + '">' + (it.matPrice > 0 ? fmt(it.matPrice) : '—') + '</td>' +
+            '<td class="num strong" rowspan="' + subs.length + '">' + fmt(price) + '</td>' +
+            '<td class="num strong" rowspan="' + subs.length + '">' + fmt(amt) + '</td>';
+        }
+        tr.innerHTML = head +
+          '<td class="mono">' + esc(sb.code || '—') + '</td>' +
+          '<td class="ellip" title="' + esc(sb.name) + '">' + esc(sb.name || '—') + '</td>' +
+          '<td class="num">' + (sb.install ? fmt(sb.install) : '—') +
+            (sb.install && !sb.cal ? ' <span class="tag est">估</span>' : '') + '</td>' +
+          tail;
+        tb.appendChild(tr);
+      });
     });
 
     var hitParts = [];
@@ -389,7 +400,7 @@
   function initVer() {
     var el = $('verTag');
     var R = window.BID_RULES;
-    el.textContent = 'v1.2 · 构建 20261207j · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+    el.textContent = 'v1.2 · 构建 20261207k · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
       ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 

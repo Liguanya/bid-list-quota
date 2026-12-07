@@ -292,8 +292,7 @@ tbody td.ellip { max-width: 340px; overflow: hidden; text-overflow: ellipsis; wh
 .w-p { width: 104px; }
 .w-a { width: 118px; }
 .w-r { width: 88px; }
-.w-fr { width: 158px; white-space: nowrap; }
-.w-t { width: 74px; }
+.w-ins { width: 108px; white-space: nowrap; }
 .w-qc { width: 88px; }
 .w-qn { width: 260px; }
 
@@ -305,6 +304,11 @@ tbody td.ellip { max-width: 340px; overflow: hidden; text-overflow: ellipsis; wh
 .tag.chapter { background: #dbeafe; color: #1e40af; }
 .tag.kw { background: #fef3c7; color: #92400e; }
 .tag.fallback { background: #fee2e2; color: #991b1b; }
+.tag.est { background: #f1f5f9; color: #64748b; font-size: 10px; padding: 0 5px; }
+
+/* 同一清单项的多条定额：仅首行加分隔线，组内不留横线 */
+tbody tr.grp-start td { border-top: 1px solid var(--line); }
+tbody tr td[rowspan] { vertical-align: top; }
 
 /* ---------- 页脚 ---------- */
 .foot {

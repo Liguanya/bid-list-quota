@@ -193,6 +193,50 @@
 
   /* ---------------- 清单解析 ---------------- */
   // 输入 6 列：序号 编码 名称 特征 单位 工程量
+  /* ---------------- 定额子目展开（每行含定额安装费） ----------------
+     安装费口径：定额基价（天津2025，不含主材）× 定额工程量。
+     已校准（基价库有该编码）→ 精确值；未校准 → 该清单项的估算安装费余额，标记 cal=false。
+     管件（8-22x）按用户口径工程量记 0，不计安装费。 */
+  function quotaRowsOf(it) {
+    var R = (typeof window !== 'undefined' ? window.BID_RULES : null) || {};
+    var QB = R.QUOTA_BASE || {};
+    var list = [];
+    if (it.subs && it.subs.length) {
+      it.subs.forEach(function (sb) {
+        list.push({
+          code: sb.code, name: sb.name, kind: sb.kind || 'main',
+          unit: sb.unit, qty: r4(it.qty * (sb.factor || 0))
+        });
+      });
+    } else {
+      list.push({
+        code: it.quota, name: it.quotaName || it.name, kind: 'main',
+        unit: it.quotaUnit || it.unit, qty: r4(it.qty * (it.quotaFactor || 1))
+      });
+    }
+    var estTotal = r2(it.qty * Math.max(0, (it.basePrice || 0) - (it.matPrice || 0)));
+    var known = 0, pending = [];
+    list.forEach(function (x) {
+      if (x.kind === 'fitting') { x.qty = 0; }
+      var b = QB[x.code];
+      if (b != null && b > 0 && x.qty > 0) {
+        x.install = r2(b * x.qty); x.cal = true; known += x.install;
+      } else if (b != null && b > 0) {
+        x.install = 0; x.cal = true;          // 基价已知但量为 0
+      } else {
+        x.install = 0; x.cal = false; pending.push(x);
+      }
+    });
+    var rest = Math.max(0, r2(estTotal - known));
+    if (pending.length) {
+      pending[0].install = r2(pending[0].install + rest);
+      pending[0].cal = false;
+    } else if (rest > 0.005) {
+      // 全部已校准：估算余额不再叠加，按真实基价计
+    }
+    return list;
+  }
+
   function parseRows(rows, prof, profKey) {
     var items = [];
     for (var i = 0; i < rows.length; i++) {
@@ -227,6 +271,11 @@
       it.quotaUnit = p.quotaUnit || it.unit;
       it.quotaFactor = p.quotaFactor || 1;
       it.ruleInfo = p.ruleInfo || null;
+      it.subRows = quotaRowsOf(it);
+      var insSum = 0;
+      for (var si = 0; si < it.subRows.length; si++) insSum += it.subRows[si].install;
+      it.insTotal = r2(insSum);
+      if (it.qty > 0) it.basePrice = r4(it.matPrice + insSum / it.qty);
       it.baseAmt = r2(it.qty * it.basePrice);
       items.push(it);
     }
@@ -363,7 +412,7 @@
   }
 
   /* ---------------- 参考报价生成 ---------------- */
-  function buildPals(bidPrices, items, target, maxFloat, n, opt) {
+  function buildPals(bidPrices, items, target, maxFloat, n, opt, baseTotal) {
     opt = opt || {};
     var innerJitter = opt.innerJitter != null ? opt.innerJitter : 0.018; // 参考报价内各项 ±1.8%
     var offsets = makeOffsets(n, maxFloat);
@@ -387,7 +436,8 @@
       }
       prices = prices.map(r4);
       var total = fitTotal(prices, items, Tk);
-      pals.push({ idx: k + 1, offset: r, target: Tk, prices: prices, total: total });
+      pals.push({ idx: k + 1, offset: r, target: Tk, prices: prices, total: total,
+        k: baseTotal > 0 ? Tk / baseTotal : 1 });
     }
     return pals;
   }
@@ -514,7 +564,7 @@
     var pals = null, check = null;
     // 约束收敛失败时整体重采，最多 5 轮；正常 1 轮即通过
     for (var attempt = 0; attempt < 5; attempt++) {
-      pals = buildPals(bid.prices, items, target, R, n, opts);
+      pals = buildPals(bid.prices, items, target, R, n, opts, bid.baseTotal);
       check = checkAndFix(bid, pals, items, target);
       if (!check.remain.length) break;
     }
@@ -573,6 +623,7 @@
     matchRule: matchRule,
     priceItem: priceItem,
     parseRows: parseRows,
+    quotaRowsOf: quotaRowsOf,
     makeOffsets: makeOffsets,
     buildBid: buildBid,
     buildPals: buildPals,
