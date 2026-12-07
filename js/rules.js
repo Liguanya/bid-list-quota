@@ -201,29 +201,39 @@
   function firePipeQuota(txt, dn, joint, mat) {
     var hydrant = /消火栓/.test(txt);
     var d = dn || 50;
-    var main, mainName, extra = [], extraName = [];
+    var main, mainName, extra = [], extraName = [], subs = [];
     if ((joint === 'thread' || (!joint && d <= 50)) && d <= 50) {
       var tdns = [25, 32, 40, 50], i = nearIdx(tdns, d);
       main = '7-' + (1 + i);
       mainName = '室内管道 镀锌钢管(螺纹连接) 公称直径' + tdns[i] + 'mm以内';
+      subs.push({ code: main, name: mainName, kind: 'pipe', unit: '10m', factor: 0.1 });
     } else {
       var gdns = [65, 80, 100, 125, 150, 200, 250], gi = nearIdx(gdns, d);
       main = '8-' + (206 + gi);
       mainName = '室内管道 钢管(沟槽连接) 公称直径' + gdns[gi] + 'mm以内';
+      subs.push({ code: main, name: mainName, kind: 'pipe', unit: '10m', factor: 0.1 });
       var fid = '8-' + (220 + gi);
-      extra.push(fid, fid, fid);
-      extraName.push('钢管沟槽连接管件 公称直径' + gdns[gi] + 'mm以内 ×3');
+      var fidName = '钢管沟槽连接管件 公称直径' + gdns[gi] + 'mm以内';
+      for (var k = 0; k < 3; k++) {
+        extra.push(fid);
+        subs.push({ code: fid, name: fidName, kind: 'fitting', unit: '10个', factor: 1 / 60, dn: gdns[gi] });
+      }
+      extraName.push(fidName + ' ×3');
       if (hydrant) {
         var hdns = [50, 80, 100, 150, 200], hi = nearIdx(hdns, d);
-        extra.push('8-' + (490 + hi));
-        extraName.push('管道消毒冲洗 公称直径' + hdns[hi] + 'mm以内');
+        var fh = '8-' + (490 + hi), fhName = '管道消毒冲洗 公称直径' + hdns[hi] + 'mm以内';
+        extra.push(fh);
+        extraName.push(fhName);
+        subs.push({ code: fh, name: fhName, kind: 'flush', unit: '100m', factor: 0.01 });
       } else {
         var fdns = [50, 65, 80, 100, 150, 200], fi = nearIdx(fdns, d);
-        extra.push('7-' + (70 + fi));
-        extraName.push('自动喷水灭火系统管网水冲洗 公称直径' + fdns[fi] + 'mm以内');
+        var fw = '7-' + (70 + fi), fwName = '自动喷水灭火系统管网水冲洗 公称直径' + fdns[fi] + 'mm以内';
+        extra.push(fw);
+        extraName.push(fwName);
+        subs.push({ code: fw, name: fwName, kind: 'flush', unit: '100m', factor: 0.01 });
       }
     }
-    return { main: main, mainName: mainName, extra: extra, extraName: extraName };
+    return { main: main, mainName: mainName, extra: extra, extraName: extraName, subs: subs };
   }
 
   function waterPipeQuota(loc, mat, joint, dn, medium, txt) {
@@ -371,7 +381,8 @@
         var gdns2 = [50, 65, 80, 100, 125, 150, 200, 250, 300], gi2 = nearIdx(gdns2, sd);
         q2 = '6-' + (3029 + gi2); qn2 = '一般穿墙套管制作、安装 公称直径' + gdns2[gi2] + 'mm以内';
       }
-      var mpS = /防水/.test(txt) ? (sd <= 100 ? 140 : (sd <= 150 ? 220 : 320)) : (sd <= 50 ? 65 : (sd <= 100 ? 140 : (sd <= 150 ? 220 : 320)));
+      var sdn = [50, 65, 80, 100, 125, 150, 200, 250, 300], sps = [65, 85, 105, 140, 180, 220, 320, 420, 520];
+      var mpS = sps[nearIdx(sdn, sd)];
       var insS = feeOf(INS.sleeve, sd);
       return { ok: true, cat: 'sleeve', quota: q2, quotaName: qn2, unit: '个',
         matName: /防水/.test(txt) ? '钢制防水套管' : '钢套管', matPrice: mpS, ins: insS, base: r2(mpS + insS), note: '' };
@@ -446,7 +457,7 @@
       }
       if (!vol || !isFinite(vol)) vol = 20;
       vol = Math.min(Math.max(vol, 1), 500);
-      var tds = [3, 5, 8, 10, 15, 20, 30, 40, 50, 60], ti = nearIdx(tds, vol);
+      var tds = [5, 10, 15, 20, 30, 40, 50, 60, 75, 100], ti = nearIdx(tds, vol);
       var mpT = Math.round(Number(vol) * 1320) || 26000;
       return { ok: true, cat: 'tank', quota: '8-' + (910 + ti), quotaName: '整体水箱安装 水箱总容量' + tds[ti] + 'm³以内', unit: '座',
         matName: '不锈钢装配式水箱（' + Number(vol).toFixed(1) + 'm³）', matPrice: mpT, ins: INS.tank, base: r2(mpT + INS.tank), note: '' };
@@ -494,6 +505,7 @@
           var qn3 = qr.mainName;
           if (qr.extraName && qr.extraName.length) qn3 += ' ＋ ' + qr.extraName.join(' ＋ ');
           return { ok: true, cat: 'pipe', quota: qr.main, quotaName: qn3, unit: 'm',
+            subs: qr.subs || null, matUnit: 'm', matFactor: 1.02, dn: d,
             matName: mpp.label + ' ' + mpp.dnLabel + (d || ''), matPrice: mpp.price, ins: insP2, base: r2(base),
             note: [(mpp.exact ? '' : '主材价按 ' + mpp.dnLabel + mpp.tier + ' 档就近取定'), (mpp.overflow ? '已超常用最大档，请核对' : ''), (qr.note || '')].filter(Boolean).join('；') };
         }

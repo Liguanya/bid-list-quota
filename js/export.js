@@ -77,47 +77,72 @@
     return '';
   }
 
-  /* ---------- 广联达 15 列 ---------- */
-  var GLD_HEAD = ['序号', '项目名称', '类型', '材质', '型号', '规格', '截面mm2', '工程量',
-    '项目编码', '类型', '名称', '项目特征', '单位', '工程量', '主材单价'];
-  var GLD_COLS = [{ wch: 8 }, { wch: 40 }, { wch: 10 }, { wch: 8 }, { wch: 12 }, { wch: 16 }, { wch: 9 }, { wch: 9 },
-    { wch: 13 }, { wch: 10 }, { wch: 40 }, { wch: 56 }, { wch: 6 }, { wch: 9 }, { wch: 12 }];
+  /* ---------- 广联达导入模板（清单 / 定额 / 主材 三级） ---------- */
+  var GLD_HEAD = ['编码', '类别', '名称', '锁定综合单价', '项目特征', '规格型号', '单位', '工程量',
+    '单价', '合价', '综合单价', '综合合价', '单价构成文件'];
+  var GLD_COLS = [{ wch: 15 }, { wch: 6 }, { wch: 42 }, { wch: 12 }, { wch: 52 }, { wch: 22 }, { wch: 8 }, { wch: 11 },
+    { wch: 10 }, { wch: 13 }, { wch: 11 }, { wch: 13 }, { wch: 12 }];
+
+  function splitMat(matName) {
+    var t = String(matName || '').trim();
+    var i = t.indexOf(' ');
+    if (i < 0) return [t, ''];
+    return [t.slice(0, i), t.slice(i + 1)];
+  }
 
   function buildGldSheet(items, prices, withQuota) {
     var rows = [GLD_HEAD.slice()];
-    items.forEach(function (it, i) {
-      var price = prices[i];
-      var spec = specCell(it);
-      var mat = materialOf(it);
-      var kind = kindOf(it);
-      var sub = 0;
+    var total = 0;
 
-      // 清单行：O 列 = 综合单价（新站不拆主材，综合单价直接落在此列）
-      rows.push([
-        it.seq, it.name, kind, mat, '', spec, '', it.qty,
-        it.code12 || it.code, '清单行', it.name, it.feature, it.unit, it.qty, num2(price)
-      ]);
+    items.forEach(function (it, i) {
+      var price = r4(prices[i]);
+      var amt = num2(it.qty * price);
+      total += amt;
+      var spec = specCell(it);
+
+      /* ① 清单行（锁定综合单价=是，保证导入后总价 = 平台组价结果） */
+      rows.push([it.code12 || it.code, '项', it.name, '是', it.feature, spec,
+        it.unit, r4(it.qty), '', '', r4(price), amt, '']);
 
       if (!withQuota) return;
-      // 定额行（辅助组价依据，不填价）
-      var q = it.quota || '';
-      if (q && q !== '—' && q !== 'A-补项') {
-        rows.push([
-          it.seq + '.' + (++sub), '', '', '', '', '', '', '',
-          q.split('~')[0], '定额行', it.quotaName || it.name, '', it.unit, r4(it.qty), ''
-        ]);
-      } else if (q === 'A-补项') {
-        rows.push([
-          it.seq + '.' + (++sub), '', '', '', '', '', '', '',
-          'A-补项', '定额行', (it.quotaName || it.name) + '（补项，需人工核对）', '', it.unit, r4(it.qty), ''
-        ]);
+
+      /* ② 定额行：按子目拆开（管道 = 主定额 + 沟槽管件×3 + 冲洗） */
+      var subs = it.subs;
+      if (subs && subs.length) {
+        subs.forEach(function (sb) {
+          rows.push([sb.code, '定', sb.name, '', '', '', sb.unit, r4(it.qty * (sb.factor || 0)),
+            '', '', '', '', '']);
+        });
+      } else {
+        var q = String(it.quota || '');
+        var isFb = !q || q === '—' || q === 'A-补项' || /^A-\d+$/.test(q);
+        var qcode = isFb ? ('B-' + String(i + 1).padStart(3, '0')) : q.split('~')[0];
+        var qname = (it.quotaName || it.name) + (isFb ? '（补项，需人工核对）' : '');
+        rows.push([qcode, '定', qname, '', '', '', it.unit, r4(it.qty),
+          isFb ? num2(it.basePrice) : '', isFb ? num2(it.qty * it.basePrice) : '', '', '', '']);
+      }
+
+      /* ③ 主材行：把主材价写进去，否则广联达按未计价取 0 */
+      if (it.matPrice > 0) {
+        var mq = r4(it.qty * (it.matFactor || 1));
+        var mname, mspec;
+        if (subs && subs.length && subs[0].kind === 'pipe') {
+          /* 与广联达定额库主材对齐：8-2xx 沟槽=钢管，7-x 螺纹=镀锌钢管 */
+          mname = /^7-/.test(subs[0].code) ? '镀锌钢管' : '钢管';
+          var mm = /公称直径\d+mm以内/.exec(subs[0].name);
+          mspec = mm ? mm[0] : spec;
+        } else {
+          var mp = splitMat(it.matName);
+          mname = mp[0]; mspec = mp[1] || spec;
+        }
+        rows.push(['', '主', mname, '', '', mspec, it.matUnit || it.unit, mq,
+          num2(it.matPrice), num2(mq * it.matPrice), '', '', '']);
       }
     });
 
-    var total = 0;
-    items.forEach(function (it, i) { total += num2(it.qty * prices[i]); });
     rows.push([]);
-    rows.push(['合计', '', '', '', '', '', '', '', '', '', '', '', '', '', num2(total)]);
+    rows.push(['合计', '', '', '', '', '', '', '', '', '', '', num2(total), '']);
+    rows.push(['（合计 = 平台组价总价，与输入总造价一致；综合单价已锁定）', '', '', '', '', '', '', '', '', '', '', '', '']);
     return { rows: rows, total: num2(total) };
   }
 
@@ -147,7 +172,7 @@
     var gld = buildGldSheet(res.items, res.bid.prices, true);
     var ws1 = XLSX.utils.aoa_to_sheet(gld.rows);
     ws1['!cols'] = GLD_COLS;
-    XLSX.utils.book_append_sheet(wb, ws1, '清单定额报价表');
+    XLSX.utils.book_append_sheet(wb, ws1, '分部分项工程量清单');
 
     var sm = buildSummarySheet(res.items, res.bid.prices);
     var ws2 = XLSX.utils.aoa_to_sheet(sm);

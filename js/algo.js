@@ -151,6 +151,8 @@
         return {
           price: rr.base * ff, quota: rr.quota || 'A-补项', quotaName: rr.quotaName || item.name,
           hit: rr.fallback ? 'fallback' : 'rule', factor: ff,
+          subs: rr.subs || null, matName: rr.matName || '', matPrice: rr.matPrice || 0,
+          matUnit: rr.matUnit || 'm', matFactor: rr.matFactor || 1,
           ruleInfo: { cat: rr.cat, matName: rr.matName, matPrice: rr.matPrice, ins: rr.ins, note: rr.note }
         };
       }
@@ -216,10 +218,23 @@
       it.quota = p.quota;
       it.quotaName = p.quotaName;
       it.hit = p.hit;
+      it.subs = p.subs || null;
+      it.matName = p.matName || '';
+      it.matPrice = p.matPrice || 0;
+      it.matUnit = p.matUnit || 'm';
+      it.matFactor = p.matFactor || 1;
       it.ruleInfo = p.ruleInfo || null;
       it.baseAmt = r2(it.qty * it.basePrice);
       items.push(it);
     }
+    /* 补项统一编号 A-01 / A-02 …（与概预算站一致，便于对照） */
+    var fb = 0;
+    items.forEach(function (it) {
+      if (it.hit === 'fallback' || !it.quota || it.quota === 'A-补项') {
+        fb++;
+        it.quota = 'A-' + String(fb).padStart(2, '0');
+      }
+    });
     return items;
   }
 
