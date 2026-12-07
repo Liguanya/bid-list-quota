@@ -136,6 +136,48 @@
     return { rows: rows, total: num2(total), matTotal: num2(matTotal) };
   }
 
+  /* ---------- 广联达原生导入表（锁定综合单价=是，导入后综合合价 = 目标总价） ---------- */
+  var GLDN_HEAD = ['编码', '类别', '名称', '锁定综合单价', '规格型号', '单位', '工程量',
+    '单价', '合价', '综合单价', '综合合价', '单价构成文件', '取费专业', '备注'];
+  var GLDN_COLS = [{ wch: 15 }, { wch: 6 }, { wch: 42 }, { wch: 12 }, { wch: 14 }, { wch: 8 }, { wch: 12 },
+    { wch: 11 }, { wch: 14 }, { wch: 11 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 20 }];
+
+  function buildGldNativeSheet(items, prices, profLabel) {
+    var rows = [GLDN_HEAD.slice()], total = 0, zseq = 0;
+    var feeProf = /消防|给排水|暖通|电气|智能/.test(profLabel || '') ? '安装工程' : '建筑工程';
+    items.forEach(function (it, i) {
+      var price = r4(prices[i]);
+      var amt = num2(it.qty * price);
+      total += amt;
+      var isFb = !it.quota || it.quota === 'A-补项' || /^A-\d+$/.test(it.quota);
+      /* 清单行：锁定综合单价=是 → 广联达不再按定额基价重算 */
+      rows.push([it.code12 || it.code, '项', it.name, '是', it.spec || '', it.unit, it.qty,
+        '', '', num2(price), amt, '', feeProf, '']);
+      if (!it.subs || !it.subs.length) {
+        var qc = isFb ? it.quota : String(it.quota).split('~')[0];
+        rows.push([qc, '定', it.quotaName || it.name, '', '', it.quotaUnit || it.unit,
+          r4(it.qty * (it.quotaFactor || 1)), '', '', '', '', '', '', '']);
+        if (it.matPrice > 0) {
+          zseq++;
+          rows.push(['Z00741-' + String(zseq).padStart(3, '0'), '主', it.matName || it.name, '', '',
+            it.matUnit || it.unit, it.qty, num2(it.matPrice), num2(it.qty * it.matPrice), '', '', '', '', '']);
+        }
+      } else {
+        it.subs.forEach(function (sb, k) {
+          rows.push([sb.code, '定', sb.name, '', '', sb.unit, r4(it.qty * (sb.factor || 0)),
+            '', '', '', '', '', '', '']);
+          if (k === 0 && it.matPrice > 0) {
+            zseq++;
+            rows.push(['Z00741-' + String(zseq).padStart(3, '0'), '主', it.matName || it.name, '', '',
+              it.matUnit || it.unit, it.qty, num2(it.matPrice), num2(it.qty * it.matPrice), '', '', '', '', '']);
+          }
+        });
+      }
+    });
+    rows.push(['合计', '', '', '', '', '', '', '', '', '', num2(total), '', '', '']);
+    return { rows: rows, total: num2(total) };
+  }
+
   /* ---------- 清单汇总（8 列） ---------- */
   function buildSummarySheet(items, prices) {
     var head = ['序号', '项目编码', '项目名称', '定额编码', '定额名称', '项目特征', '计量单位', '工程量', '综合单价(元)', '合价(元)', '占比(%)'];
@@ -159,6 +201,11 @@
     var XLSX = global.XLSX;
     var wb = XLSX.utils.book_new();
 
+    var nat = buildGldNativeSheet(res.items, res.bid.prices, res.prof.label);
+    var ws0 = XLSX.utils.aoa_to_sheet(nat.rows);
+    ws0['!cols'] = GLDN_COLS;
+    XLSX.utils.book_append_sheet(wb, ws0, '广联达导入');
+
     var gld = buildGldSheet(res.items, res.bid.prices, true);
     var ws1 = XLSX.utils.aoa_to_sheet(gld.rows);
     ws1['!cols'] = GLD_COLS;
@@ -179,6 +226,10 @@
     var wb = XLSX.utils.book_new();
 
     res.pals.forEach(function (pal, k) {
+      var nat = buildGldNativeSheet(res.items, pal.prices, res.prof.label);
+      var wsn = XLSX.utils.aoa_to_sheet(nat.rows);
+      wsn['!cols'] = GLDN_COLS;
+      XLSX.utils.book_append_sheet(wb, wsn, '广联达导入' + String(k + 1).padStart(2, '0'));
       var gld = buildGldSheet(res.items, pal.prices, true);
       var ws = XLSX.utils.aoa_to_sheet(gld.rows);
       ws['!cols'] = GLD_COLS;
@@ -249,6 +300,7 @@
   var API = {
     assignCode12: assignCode12,
     buildGldSheet: buildGldSheet,
+    buildGldNativeSheet: buildGldNativeSheet,
     buildSummarySheet: buildSummarySheet,
     exportBid: exportBid,
     exportPals: exportPals,
