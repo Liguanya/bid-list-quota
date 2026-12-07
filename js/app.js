@@ -376,7 +376,7 @@
   function initVer() {
     var el = $('verTag');
     var R = window.BID_RULES;
-    el.textContent = 'v1.2 · 构建 20261207b · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+    el.textContent = 'v1.2 · 构建 20261207c · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
       ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 
