@@ -176,7 +176,11 @@
     if (estCnt > 0) {
       var QB = (window.BID_RULES && window.BID_RULES.QUOTA_BASE) || {};
       var qbAll = Object.keys(QB);
-      var qbCodes = qbAll.slice(0, 12).join(' / ') + (qbAll.length > 12 ? ' …' : '');
+      var qbLocal = (window.BID_QBASE && window.BID_QBASE.listLocal) ?
+        window.BID_QBASE.listLocal().map(function (x) { return x.code; }) : [];
+      // 本地补充的编码优先展示，便于自证「导入的基价已生效」
+      var qbShow = qbLocal.concat(qbAll.filter(function (c) { return qbLocal.indexOf(c) < 0; }));
+      var qbCodes = qbShow.slice(0, 12).join(' / ') + (qbShow.length > 12 ? ' 等 ' + qbShow.length + ' 个' : '');
       warns.push('有 <b>' + estCnt + ' 条</b>定额安装费仍为估算（表中标「估」）；已按天津2020《安装工程预算基价》校准 ' +
         calCnt + ' 条，基价库现有 ' + qbAll.length + ' 个定额编码' + (qbCodes ? '（' + qbCodes + '）' : '') +
         '。点「定额基价库」可粘贴/导入广联达定额单价，批量补齐剩余定额。');
@@ -405,7 +409,11 @@
   function initVer() {
     var el = $('verTag');
     var R = window.BID_RULES;
-    el.textContent = 'v1.2 · 构建 20261207l · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+    // 构建号统一从 meta[name=build] 读，避免每次发版漏改硬编码
+    var meta = document.querySelector('meta[name="build"]');
+    var tag = (meta && meta.getAttribute('content')) ||
+      (typeof BUILD !== 'undefined' ? BUILD : '');
+    el.textContent = 'v1.2 · 构建 ' + tag + ' · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
       ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 
