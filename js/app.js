@@ -48,6 +48,7 @@
         state.prof = key;
         state.res = null;
         state.palRes = null;
+        if (state.mode !== 'bid') switchMode('bid');   // 换专业即回模块一，避免停在模块二点「生成陪标」却无主标
         document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
         el.classList.add('active');
         $('panelResult').classList.add('hidden');
