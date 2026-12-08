@@ -468,3 +468,53 @@ tbody tr td[rowspan] { vertical-align: top; }
 .qb-msg { margin-top: 10px; font-size: 12.5px; line-height: 1.7; min-height: 18px; }
 .qb-msg.ok { color: var(--green); }
 .qb-msg.err { color: var(--red); }
+
+/* ================= 双模块（主标 / 陪标）================= */
+.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 22px; }
+.mode-btn {
+  text-align: left; cursor: pointer; border: 1px solid var(--line); border-radius: 10px;
+  background: #fbfcfd; padding: 14px 16px; transition: .18s; font-family: inherit;
+}
+.mode-btn b { display: block; font-size: 14.5px; color: var(--ink); font-weight: 700; margin-bottom: 4px; }
+.mode-btn i { display: block; font-style: normal; font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
+.mode-btn:hover { border-color: var(--teal-500); background: #f7fefd; }
+.mode-btn.active {
+  border-color: var(--teal-500); background: linear-gradient(180deg, #f0fdfa, #ffffff);
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, .12);
+}
+.mode-btn.active b { color: var(--teal-900); }
+
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+@media (max-width: 1100px) { .grid4 { grid-template-columns: repeat(2, 1fr); } }
+
+.notice-pal {
+  margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; line-height: 1.8;
+  background: #fff7ed; border: 1px solid #fdba74; color: #7c2d12; font-size: 13px;
+}
+.notice-pal b { color: #b45309; }
+.notice-pal code {
+  background: #fff; border: 1px solid #fed7aa; border-radius: 4px;
+  padding: 1px 5px; font-size: 12px; color: #9a3412;
+}
+.notice-pal.sm { font-size: 12.5px; padding: 9px 12px; margin-bottom: 12px; }
+
+#palTbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+#palTbl th, #palTbl td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+#palTbl th { background: #f6f8fa; color: var(--ink-2); font-weight: 600; }
+#palTbl td.w-s, #palTbl th.w-s { text-align: center; }
+#palTbl tbody tr { cursor: pointer; }
+#palTbl tbody tr:hover { background: #f7fefd; }
+#palTbl tbody tr.on { background: #ecfdf5; }
+.pal-tip { font-size: 12px; color: var(--ink-3); margin-top: 8px; }
+select {
+  width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--line);
+  border-radius: 8px; font-family: inherit; font-size: 13.5px; color: var(--ink); background: #fff;
+}
+select:focus { outline: none; border-color: var(--teal-500); box-shadow: 0 0 0 3px rgba(20, 184, 166, .13); }
+
+/* 定额替换标记 */
+.tag.sw {
+  background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe;
+  border-radius: 4px; padding: 0 4px; font-size: 10.5px; margin-left: 3px;
+  font-family: inherit; vertical-align: 1px;
+}

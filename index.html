@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="build" content="20261207n">
-<title>AI 投标赋能平台 · 商务标智能组价</title>
-<link rel="stylesheet" href="css/style.css?v=20261207n">
+<meta name="build" content="20261208a">
+<title>AI 投标赋能平台 · 主标组价 + 陪标生成</title>
+<link rel="stylesheet" href="css/style.css?v=20261208a">
 <script>
 /* 构建自愈：index.html 自身会被浏览器/CDN 缓存 10 分钟，导致「服务器已更新但页面还是旧脚本」。
    启动时用带时间戳的请求取 version.txt，与本地 BUILD 不一致就带 ?v= 重载一次（每版只重载一次，避免循环）。 */
 (function () {
-  var BUILD = '20261207n';
+  var BUILD = '20261208a';
   try {
     if (location.protocol === 'file:') return;                    // 本地 file:// 调试不做自愈
     if (sessionStorage.getItem('bid_build') === BUILD) return;     // 本版已重载过
@@ -37,7 +37,7 @@
   <div class="login-card">
     <div class="login-logo">投</div>
     <h1 class="login-title">AI 投标赋能平台</h1>
-    <p class="login-sub">商务标智能组价 · 总价反推 · 参考报价批量生成</p>
+    <p class="login-sub">主标文件智能组价 · 陪标文件智能生成 · 广联达 / 建经双格式</p>
 
     <form class="login-form" id="loginForm" autocomplete="on">
       <label class="lg-field">
@@ -62,7 +62,7 @@
     <div class="logo">投</div>
     <div class="brand-text">
       <h1>AI 投标赋能平台</h1>
-      <p>商务标智能组价 · 总价反推 · 参考报价批量生成</p>
+      <p>主标文件智能组价 · 陪标文件智能生成 · 广联达 / 建经双格式</p>
     </div>
   </div>
   <div class="topbar-right">
@@ -76,32 +76,85 @@
 <main>
   <!-- ============ 输入区 ============ -->
   <section class="panel" id="panelInput">
-    <div class="panel-head">
-      <h2>① 项目参数</h2>
-      <span class="hint" id="profHint">选择上方专业后录入参数</span>
+    <div class="mode-switch" id="modeSwitch">
+      <button type="button" class="mode-btn active" data-mode="bid">
+        <b>模块一 · 主标文件智能组价</b>
+        <i>上传清单 → 按关键词套定额与主材价 → 导出广联达 / 建经组价表</i>
+      </button>
+      <button type="button" class="mode-btn" data-mode="pal">
+        <b>模块二 · 陪标文件智能生成</b>
+        <i>按主标报价 + 指定各份总价 → 随机换定额 → 避免定额雷同被 AI 询标</i>
+      </button>
     </div>
 
-    <div class="grid3">
-      <label class="field">
-        <span class="label">该专业总造价（元）<i>*</i></span>
-        <input type="number" id="inpTarget" placeholder="如 12500000" step="0.01" min="0">
-        <span class="tip">取自项目控制价，本专业部分</span>
-      </label>
-      <label class="field">
-        <span class="label">价格浮动比例上限（%）<i>*</i></span>
-        <input type="number" id="inpFloat" placeholder="如 5" step="0.1" min="0.1" max="30" value="5">
-        <span class="tip">参考报价相对投标总价的上下浮动区间</span>
-      </label>
-      <label class="field">
-        <span class="label">生成参考报价文件数量<i>*</i></span>
-        <input type="number" id="inpCount" placeholder="1-50" step="1" min="1" max="50" value="10">
-        <span class="tip">1–50 份，另有 1 份投标文件</span>
-      </label>
+    <!-- ---- 模块一：主标 ---- -->
+    <div id="secBid">
+      <div class="panel-head">
+        <h2>① 主标项目参数</h2>
+        <span class="hint" id="profHint">选择上方专业后录入参数</span>
+      </div>
+      <div class="grid3">
+        <label class="field">
+          <span class="label">该专业总造价（元）<i>*</i></span>
+          <input type="number" id="inpTarget" placeholder="如 12500000" step="0.01" min="0">
+          <span class="tip">取自项目控制价，本专业部分；口径＝分部分项合计（不含取费）</span>
+        </label>
+        <label class="field">
+          <span class="label">价格浮动比例上限（%）</span>
+          <input type="number" id="inpFloat" placeholder="如 5" step="0.1" min="0.1" max="30" value="5">
+          <span class="tip">陪标文件总价相对基准的上下浮动区间</span>
+        </label>
+        <label class="field">
+          <span class="label">陪标文件数量</span>
+          <input type="number" id="inpCount" placeholder="1-50" step="1" min="1" max="50" value="10">
+          <span class="tip">1–50 份，另有 1 份主标文件</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- ---- 模块二：陪标 ---- -->
+    <div id="secPal" hidden>
+      <div class="panel-head">
+        <h2>① 陪标项目参数</h2>
+        <span class="hint" id="palHint">先在上方完成主标组价，再生成陪标文件</span>
+      </div>
+
+      <div class="notice-pal">
+        <b>口径提醒：</b>这里输入的总造价＝<b>分部分项合计总价</b>，<b>不含取费</b>，<b>不是综合合价</b>。
+        网站按下式精确配平：<code>总价 = Σ(清单工程量 × 单价)</code>，<code>单价 = Σ定额安装费 + 主材设备费</code>。
+      </div>
+
+      <div class="grid4">
+        <label class="field">
+          <span class="label">陪标基准总造价（元）<i>*</i></span>
+          <input type="number" id="palBase" placeholder="默认取主标总价" step="0.01" min="0">
+          <span class="tip">各份陪标在此基准上按浮动比例铺开，均值＝基准</span>
+        </label>
+        <label class="field">
+          <span class="label">浮动比例上限（%）<i>*</i></span>
+          <input type="number" id="palFloat" placeholder="如 3" step="0.1" min="0.1" max="30" value="3">
+          <span class="tip">各份总价落在 ±该比例区间内</span>
+        </label>
+        <label class="field">
+          <span class="label">生成份数<i>*</i></span>
+          <input type="number" id="palCount" placeholder="1-50" step="1" min="1" max="50" value="5">
+          <span class="tip">1–50 份</span>
+        </label>
+        <label class="field">
+          <span class="label">定额差异化强度<i>*</i></span>
+          <select id="palStrength">
+            <option value="conservative">保守 · 不换定额，仅人工调差 ±3% + 主材 ±5%</option>
+            <option value="standard" selected>标准 · 同材质同管径合规换定额 + 子目取舍（推荐）</option>
+            <option value="aggressive">激进 · 追加相邻管径档漂移 + 更大比例取舍（风险高）</option>
+          </select>
+          <span class="tip">换定额只用「基价已知」的候选，保证总价可精确复现</span>
+        </label>
+      </div>
     </div>
 
     <div class="panel-head" style="margin-top:22px">
-      <h2>② 清单数据</h2>
-      <span class="hint">上传 Excel 自动解析，或从 Excel 选中 A–F 六列复制粘贴到下方</span>
+      <h2>② 工程量清单</h2>
+      <span class="hint">主标 / 陪标共用同一份清单；上传 Excel 自动解析，或从 Excel 选中 A–F 六列复制粘贴</span>
     </div>
 
     <div class="upload" id="uploadZone">
@@ -120,7 +173,7 @@
     <textarea id="inpRows" spellcheck="false"
       placeholder="或手动粘贴（Tab 分隔 6 列，从 Excel 选中区域 Ctrl+C 后粘贴到这里）：
 1	031001001001	铸铁排水管	材质：机制铸铁 连接方式：卡箍连接 DN100		m	326.5
-2	031001002001	镀锌钢管	材质：热镀锌 螺纹连接 DN50		m	188
+2	031001001001	镀锌钢管	材质：热镀锌 螺纹连接 DN50		m	188
 3	031003001001	洗脸盆	材质：陶瓷 台下盆 含配件	组	24"></textarea>
 
     <div class="actions">
@@ -135,7 +188,7 @@
   <!-- ============ 结果区 ============ -->
   <section class="panel hidden" id="panelResult">
     <div class="panel-head">
-      <h2>③ 组价结果</h2>
+      <h2 id="resultTitle">③ 主标组价结果</h2>
       <span class="hint" id="resultHint"></span>
     </div>
 
@@ -143,9 +196,35 @@
 
     <div class="warn hidden" id="warnBox"></div>
 
+    <!-- 陪标一览 -->
+    <div id="palWrap" class="hidden">
+      <div class="notice-pal sm">
+        <b>陪标总价口径：</b>分部分项合计（不含取费，不是综合合价）。每份的定额组合、人工调差、主材价均与主标不同。
+      </div>
+      <div class="table-wrap">
+        <table id="palTbl">
+          <thead>
+            <tr>
+              <th class="w-s">序号</th>
+              <th class="w-p">目标总价(元)</th>
+              <th class="w-p">实际总价(元)</th>
+              <th class="w-p">偏差(元)</th>
+              <th class="w-s">换定额</th>
+              <th class="w-s">跨册替换</th>
+              <th class="w-s">子目增减</th>
+              <th class="w-p">人工调差</th>
+              <th class="w-s">查看</th>
+            </tr>
+          </thead>
+          <tbody id="palBody"></tbody>
+        </table>
+      </div>
+      <div class="pal-tip">点「查看」在下方查看该份陪标的清单明细（含替换后的定额编码与名称）。</div>
+    </div>
+
     <div class="toolbar">
-      <button class="btn primary" id="btnBid">导出投标文件 Excel</button>
-      <button class="btn teal" id="btnPals">导出参考报价文件 Excel</button>
+      <button class="btn primary" id="btnBid">导出主标 Excel（广联达 + 建经）</button>
+      <button class="btn teal" id="btnPals">导出陪标 Excel（广联达 + 建经）</button>
       <button class="btn dark" id="btnCheck">导出全部投标文件校对表格</button>
     </div>
 
@@ -204,19 +283,20 @@
 
 <footer class="foot">
   <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v1.1</span></span>
-  <span>价格参考：天津市 2026 年造价信息价及市场价 · 单价 = 主材/设备费 + Σ定额安装费 · 合价 = 工程量 × 单价</span>
+  <span>价格参考：天津市 2026 年造价信息价及市场价 · 单价 = 主材/设备费 + Σ定额安装费 · 合价 = 工程量 × 单价 · 总价口径＝分部分项合计（不含取费）</span>
 </footer>
 
 </div>
 
-<script src="js/xlsx.full.min.js?v=20261207n"></script>
-<script src="js/data.js?v=20261207n"></script>
-<script src="js/rules.js?v=20261207n"></script>
-<script src="js/qbase.js?v=20261207n"></script>
-<script src="js/algo.js?v=20261207n"></script>
-<script src="js/export.js?v=20261207n"></script>
-<script src="js/importer.js?v=20261207n"></script>
-<script src="js/auth.js?v=20261207n"></script>
-<script src="js/app.js?v=20261207n"></script>
+<script src="js/xlsx.full.min.js?v=20261208a"></script>
+<script src="js/data.js?v=20261208a"></script>
+<script src="js/rules.js?v=20261208a"></script>
+<script src="js/quota_pool.js?v=20261208a"></script>
+<script src="js/qbase.js?v=20261208a"></script>
+<script src="js/algo.js?v=20261208a"></script>
+<script src="js/export.js?v=20261208a"></script>
+<script src="js/importer.js?v=20261208a"></script>
+<script src="js/auth.js?v=20261208a"></script>
+<script src="js/app.js?v=20261208a"></script>
 </body>
 </html>

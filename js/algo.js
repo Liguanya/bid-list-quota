@@ -525,6 +525,213 @@
     return report;
   }
 
+  /* ============================================================
+   * 陪标文件：定额替换（合规换定额）+ 人工调差 + 主材扰动
+   * ------------------------------------------------------------
+   * 目的：避免陪标文件与主标文件「定额完全相同」被 AI 询标识别。
+   * 三种强度：
+   *   conservative 保守 —— 不换定额，仅人工调差 ±3%、主材 ±5%
+   *   standard     标准 —— 同材质同管径、连接方式兼容的定额随机替换（默认）
+   *   aggressive   激进 —— 追加相邻管径档位漂移（最多 1 档）+ 更大比例的子目取舍
+   * 换定额只使用「基价已知」的候选，保证 单价 = 定额安装费 + 主材费 可精确计算。
+   * ============================================================ */
+  function poolOf() {
+    if (typeof window !== 'undefined' && window.BID_QUOTA_POOL) return window.BID_QUOTA_POOL;
+    if (typeof globalThis !== 'undefined' && globalThis.BID_QUOTA_POOL) return globalThis.BID_QUOTA_POOL;
+    return null;
+  }
+
+  var STRENGTH = {
+    conservative: { swap: 0.00, drift: 0.00, sub: 0.00, mat: 0.05, ins: 0.03, label: '保守' },
+    standard:     { swap: 0.75, drift: 0.00, sub: 0.35, mat: 0.07, ins: 0.04, label: '标准' },
+    aggressive:   { swap: 1.00, drift: 0.35, sub: 0.60, mat: 0.10, ins: 0.05, label: '激进' }
+  };
+
+  // 连接方式：清单特征限定时只在同连接方式内替换，未限定则不限
+  function jointWanted(feature) {
+    var f = String(feature || '');
+    if (/沟槽|卡箍|卡环/.test(f)) return 'groove';
+    if (/螺纹|丝接|丝扣/.test(f)) return 'thread';
+    if (/焊接|电弧焊/.test(f)) return 'weld';
+    if (/法兰/.test(f)) return 'flange';
+    if (/热熔/.test(f)) return 'fusion';
+    if (/电熔/.test(f)) return 'electro';
+    if (/粘接/.test(f)) return 'glue';
+    if (/卡压/.test(f)) return 'press';
+    return '';
+  }
+
+  /* 候选定额：同 kind、同材质、同管径档，基价已知，连接方式兼容。
+   * 分两级：strict = 同位置（室内/室外不混），loose = 允许跨册跨位置。
+   * 返回 {strict:[], loose:[]}，planPal 优先用 strict。 */
+  function poolCandidates(sb, feature, opt) {
+    var P = poolOf();
+    if (!P || !P.quota) return { strict: [], loose: [] };
+    var me = P.quota[sb.code];
+    if (!me || !me.dn || !me.mat) return { strict: [], loose: [] };
+    var want = jointWanted(feature);
+    var drift = (opt && opt.drift) || 0;       // 激进档：允许相邻管径档
+    var strict = [], loose = [];
+    Object.keys(P.quota).forEach(function (c) {
+      if (c === sb.code) return;
+      var q = P.quota[c];
+      if (q.b == null || !(q.b > 0)) return;
+      if (q.k !== me.k) return;
+      if (q.mat !== me.mat) return;
+      if (q.u !== sb.unit) return;             // 定额单位必须一致（都是 10m）
+      if (q.dn !== me.dn) {
+        if (!(drift > 0)) return;
+        var ratio = q.dn / me.dn;
+        if (!(ratio >= 0.75 && ratio <= 1.33)) return;   // 只允许 ±1 档
+      }
+      if (want && q.j && q.j !== want) return;           // 连接方式受项目特征约束
+      if (q.loc === me.loc) strict.push(c); else loose.push(c);
+    });
+    return { strict: strict, loose: loose };
+  }
+
+  /* 为一份陪标生成「定额方案」：每项的子目行 + 主材/安装费调整系数 */
+  function planPal(items, opt) {
+    opt = opt || {};
+    var cfg = STRENGTH[opt.strength] || STRENGTH.standard;
+    var P = poolOf();
+    var subs = [], matF = [], insF = [];
+    var stat = { swapped: 0, cross: 0, removed: 0, added: 0, touched: 0 };
+
+    items.forEach(function (it) {
+      var rows = (it.subRows || []).map(function (x) {
+        return { code: x.code, name: x.name, kind: x.kind, unit: x.unit, qty: x.qty,
+          install: x.install, cal: x.cal, swapped: false };
+      });
+
+      // ① 换定额（仅管道主定额）
+      if (P && P.quota && cfg.swap > 0) {
+        rows.forEach(function (r) {
+          if (r.kind !== 'pipe') return;
+          var cd = poolCandidates(r, it.feature, { drift: cfg.drift });
+          var cand = cd.strict.length ? cd.strict : cd.loose;
+          if (!cand.length) return;
+          if (Math.random() > cfg.swap) return;
+          var pick = cand[Math.floor(Math.random() * cand.length)];
+          var q = P.quota[pick];
+          r.from = r.code; r.code = pick; r.name = q.n; r.unit = q.u;
+          r.install = r2(q.b * r.qty); r.cal = true; r.swapped = true;
+          r.crossBook = cd.strict.length ? false : true;
+          stat.swapped++;
+          if (r.crossBook) stat.cross++;
+        });
+      }
+
+      // ② 附加子目取舍（水冲洗/消毒冲洗 是否单列）
+      if (cfg.sub > 0) {
+        var flushes = rows.filter(function (r) { return r.kind === 'flush'; });
+        if (flushes.length && Math.random() < cfg.sub) {
+          rows = rows.filter(function (r) { return r.kind !== 'flush'; });
+          stat.removed += flushes.length;
+        } else if (!flushes.length && P && P.quota && Math.random() < cfg.sub * 0.5) {
+          var main = rows.filter(function (r) { return r.kind === 'pipe'; })[0];
+          var dn = main ? (P.quota[main.code] || {}).dn : null;
+          if (dn) {
+            var cands = Object.keys(P.quota).filter(function (c) {
+              var q = P.quota[c];
+              return q.k === 'flush' && q.b > 0 && q.dn >= dn * 0.75 && q.dn <= dn * 1.33;
+            });
+            if (cands.length) {
+              var c0 = cands[Math.floor(Math.random() * cands.length)];
+              var q0 = P.quota[c0];
+              var qty0 = r4(it.qty * 0.01);
+              rows.push({ code: c0, name: q0.n, kind: 'flush', unit: q0.u, qty: qty0,
+                install: r2(q0.b * qty0), cal: true, swapped: false, added: true });
+              stat.added++;
+            }
+          }
+        }
+      }
+
+      // ③ 人工费调差（定额单价换算）：同一项内统一系数
+      var kIns = 1 + rnd(-cfg.ins, cfg.ins);
+      rows.forEach(function (r) { r.install = r2(r.install * kIns); r.adj = r4(kIns); });
+
+      // ④ 主材/设备价扰动（不同品牌询价）
+      var kMat = 1 + rnd(-cfg.mat, cfg.mat);
+
+      subs.push(rows); matF.push(r4(kMat)); insF.push(r4(kIns));
+      if (rows.length !== (it.subRows || []).length) stat.touched++;
+    });
+
+    return { subs: subs, matF: matF, insF: insF, stat: stat, strength: opt.strength || 'standard' };
+  }
+
+  /* 由定额方案算每项基准单价 */
+  function baseOfPlan(items, plan) {
+    return items.map(function (it, i) {
+      var rows = plan.subs[i] || [];
+      var ins = 0;
+      rows.forEach(function (r) { ins += r.install || 0; });
+      var mat = (it.matPrice || 0) * (plan.matF[i] || 1);
+      var q = it.qty;
+      return q > 0 ? r4(mat + ins / q) : r4(mat);
+    });
+  }
+
+  /* 陪标：按用户指定总价逐份生成（每份独立定额方案） */
+  function buildPalFiles(items, targets, opt) {
+    opt = opt || {};
+    var jitter = opt.jitter != null ? opt.jitter : 0.02;
+    var pals = [];
+    var used = [];                        // 已用单价，保证两两不同
+    for (var t = 0; t < targets.length; t++) {
+      var Tk = targets[t];
+      var plan = planPal(items, opt);
+      var base = baseOfPlan(items, plan);
+      var s0 = 0;
+      for (var a = 0; a < items.length; a++) s0 += items[a].qty * base[a];
+      var prices;
+      if (s0 > 0) {
+        var f = Tk / s0;
+        prices = base.map(function (p) { return p * f * (1 + rnd(-jitter, jitter)); });
+      } else {
+        prices = base.map(function () { return 1; });
+      }
+      // 归一化
+      var s1 = 0;
+      for (var b = 0; b < items.length; b++) s1 += items[b].qty * prices[b];
+      if (s1 > 0) { var g = Tk / s1; prices = prices.map(function (p) { return p * g; }); }
+      prices = prices.map(r4);
+      // 与主标 / 之前各份陪标的同名清单项单价错开，避免「单价也一模一样」
+      if (opt.bidPrices) {
+        prices = nudgeDistinct(prices, opt.bidPrices);
+        for (var u = 0; u < used.length; u++) prices = nudgeDistinct(prices, used[u]);
+      }
+      var total = fitTotal(prices, items, Tk);
+      used.push(prices.slice());
+      pals.push({
+        idx: t + 1, target: r2(Tk), prices: prices, total: total,
+        plan: plan, base: base,
+        k: s0 > 0 ? Tk / s0 : 1
+      });
+    }
+    return pals;
+  }
+
+  /* 逐项把与参考价重合的单价抬高 0.01，直到不再重合 */
+  function nudgeDistinct(prices, ref) {
+    var out = prices.slice();
+    for (var i = 0; i < out.length; i++) {
+      var guard = 0;
+      while (guard++ < 500 && ref[i] != null && Math.abs(out[i] - ref[i]) < 0.005) {
+        out[i] = r2(out[i] + 0.01);
+      }
+    }
+    return out;
+  }
+
+  /* 陪标总价序列：n 份在 [T(1-R), T(1+R)] 内铺开、均值 = T（与主标配平口径一致） */
+  function palTargets(T, R, n) {
+    var offs = makeOffsets(n, R);
+    return offs.map(function (o) { return r2(T * (1 + o)); });
+  }
+
   /* ---------------- 主流程 ---------------- */
   function generate(rows, profKey, opts) {
     var prof = D.PROFS[profKey];
@@ -629,7 +836,15 @@
     buildPals: buildPals,
     checkAndFix: checkAndFix,
     fitTotal: fitTotal,
-    generate: generate
+    generate: generate,
+    STRENGTH: STRENGTH,
+    jointWanted: jointWanted,
+    poolCandidates: poolCandidates,
+    planPal: planPal,
+    baseOfPlan: baseOfPlan,
+    buildPalFiles: buildPalFiles,
+    nudgeDistinct: nudgeDistinct,
+    palTargets: palTargets
   };
 
   global.BID_ALGO = API;

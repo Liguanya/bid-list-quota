@@ -83,7 +83,7 @@
   var GLD_COLS = [{ wch: 8 }, { wch: 40 }, { wch: 10 }, { wch: 8 }, { wch: 12 }, { wch: 16 }, { wch: 9 }, { wch: 9 },
     { wch: 15 }, { wch: 12 }, { wch: 44 }, { wch: 56 }, { wch: 8 }, { wch: 10 }, { wch: 12 }, { wch: 13 }, { wch: 13 }];
 
-  function buildGldSheet(items, prices, withQuota) {
+  function buildGldSheet(items, prices, withQuota, subsOv) {
     var rows = [GLD_HEAD.slice()];
     var total = 0, matTotal = 0, zseq = 0;
 
@@ -117,7 +117,14 @@
           it.matUnit || it.unit, r4(it.qty), num2(it.matPrice), '', '']);
       }
       var sr = it.subRows || [];
-      if (subs && subs.length) {
+      var ov = subsOv && subsOv[i] ? subsOv[i] : null;
+      if (ov) {
+        ov.forEach(function (x, k) {
+          rows.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
+            x.code, '定额行', x.name, '', x.unit, r4(x.qty), '', '', num2(x.install || 0)]);
+          if (k === 0) pushMat();
+        });
+      } else if (subs && subs.length) {
         subs.forEach(function (sb, k) {
           var x = sr[k] || {};
           rows.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
@@ -145,7 +152,7 @@
   var GLDN_COLS = [{ wch: 15 }, { wch: 6 }, { wch: 42 }, { wch: 12 }, { wch: 14 }, { wch: 8 }, { wch: 12 },
     { wch: 11 }, { wch: 14 }, { wch: 11 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 20 }];
 
-  function buildGldNativeSheet(items, prices, profLabel, kIn) {
+  function buildGldNativeSheet(items, prices, profLabel, kIn, subsOv) {
     var rows = [GLDN_HEAD.slice()], total = 0, zseq = 0;
     var feeProf = /消防|给排水|暖通|电气|智能/.test(profLabel || '') ? '安装工程' : '建筑工程';
     /* 总体系数 k = 输入总价 ÷ 基准总价：定额安装费同比例放大，保证导入后合价 = 目标总价 */
@@ -161,14 +168,45 @@
         '', '', num2(price), '', '', feeProf, note]);
       var sr = it.subRows || [];
       var matTot = it.matPrice > 0 ? it.qty * it.matPrice : 0;
-      /* 逐项比例：投标单价 ÷ 基准单价（含配平尾差），保证 Σ定额合价 = 量×投标单价 */
-      var sc = it.basePrice > 0 ? price / it.basePrice : k;
-      function quotaRow(code, name, unit, q, install, withMat) {
-        if (!(q > 0)) { rows.push([code, '定', name, '', '', unit, r4(q), '', '', '', '', '', '', '']); return; }
-        var pu = r4((install + (withMat ? matTot : 0)) / q * sc);
-        rows.push([code, '定', name, '', '', unit, r4(q), num2(pu), num2(pu * q), '', '', '', '', '']);
+      var ov = subsOv && subsOv[i] ? subsOv[i] : null;
+      /* 逐项比例：投标单价 ÷ 基准单价（含配平尾差），保证 Σ定额合价 = 量×投标单价。
+         陪标换了定额时基准单价按该份自己的定额组合重算。 */
+      var baseI = it.basePrice;
+      if (ov) {
+        var insOv = 0;
+        for (var oi = 0; oi < ov.length; oi++) insOv += (ov[oi].install || 0);
+        baseI = it.qty > 0 ? r4((insOv + matTot) / it.qty) : it.matPrice;
       }
-      if (!it.subs || !it.subs.length) {
+      var sc = baseI > 0 ? price / baseI : k;
+      var qRows = [];
+      function quotaRow(code, name, unit, q, install, withMat) {
+        if (!(q > 0)) return;
+        var pu = r4((install + (withMat ? matTot : 0)) / q * sc);
+        var row = [code, '定', name, '', '', unit, r4(q), pu, num2(pu * q), '', '', '', '', ''];
+        rows.push(row); qRows.push(row);
+      }
+      /* 逐项配平：四舍五入会让 Σ定额合价 与 量×投标单价 差几分钱，
+         把尾差补到工程量最大的定额行的「合价」上（单价仍保持 4 位小数） */
+      function balanceItem(amt) {
+        if (!qRows.length) return;
+        var s = 0, big = qRows[0];
+        for (var z = 0; z < qRows.length; z++) {
+          s += Number(qRows[z][8] || 0);
+          if (Number(qRows[z][6]) > Number(big[6])) big = qRows[z];
+        }
+        var diff = num2(amt - s);
+        if (Math.abs(diff) >= 0.01) big[8] = num2(Number(big[8] || 0) + diff);
+      }
+      if (ov) {
+        ov.forEach(function (x, kk) {
+          quotaRow(x.code, x.name, x.unit, r4(x.qty), x.install || 0, kk === 0);
+          if (kk === 0 && it.matPrice > 0) {
+            zseq++;
+            rows.push(['Z00741-' + String(zseq).padStart(3, '0'), '主', it.matName || it.name, '', '',
+              it.matUnit || it.unit, it.qty, num2(it.matPrice), num2(it.qty * it.matPrice), '', '', '', '', '']);
+          }
+        });
+      } else if (!it.subs || !it.subs.length) {
         var qc = isFb ? it.quota : String(it.quota).split('~')[0];
         quotaRow(qc, it.quotaName || it.name, it.quotaUnit || it.unit, r4(it.qty * (it.quotaFactor || 1)),
           sr[0] ? sr[0].install : 0, true);
@@ -188,6 +226,7 @@
           }
         });
       }
+      balanceItem(amt);
     });
     rows.push(['合计', '', '', '', '', '', '', '', num2(total), '', '', '', '', '']);
     return { rows: rows, total: num2(total) };
@@ -216,6 +255,65 @@
     return rows;
   }
 
+  /* ---------- 建经格式（清单定额报价表，8 列） ----------
+   * 格式取自既有建经导出真值：
+   *   表头 序号 / 清单编码 / 项目名称 / 定额编码 / 定额名称 / 主材价格 / 数量 / 项目特征
+   *   清单行放主定额编码与名称；附加定额行序号、清单编码、项目名称留空，
+   *   定额名称后带「（数量X 单位）」；末尾空行 + 合计行，合计金额放第 6 列。
+   *   概算模式（mode=gs）删除「清单编码」「项目特征」两列，共 6 列。
+   * 主材不单列：本平台单价为「定额安装费 + 主材设备费」的清单综合单价，
+   *   单列主材行会让建经重复计取主材，导致总价翻倍，故第 6 列留空。
+   * ------------------------------------------------------------ */
+  var JJ_COLS = [{ wch: 8 }, { wch: 14 }, { wch: 42 }, { wch: 10 }, { wch: 40 }, { wch: 12 }, { wch: 8 }, { wch: 66 }];
+  var JJ_COLS_GS = [{ wch: 8 }, { wch: 42 }, { wch: 10 }, { wch: 40 }, { wch: 12 }, { wch: 8 }];
+
+  function buildJjSheet(items, prices, opt) {
+    opt = opt || {};
+    var gs = !!opt.gs;
+    var subsOverride = opt.subs || null;
+    var head = gs
+      ? ['序号', '项目名称', '定额编码', '定额名称', '主材价格', '数量']
+      : ['序号', '清单编码', '项目名称', '定额编码', '定额名称', '主材价格', '数量', '项目特征'];
+    var rows = [head], total = 0;
+
+    items.forEach(function (it, i) {
+      var price = r4(prices[i] || 0);
+      total += num2(it.qty * price);
+      var code = it.code12 || it.code;
+      var subs = (subsOverride && subsOverride[i]) ? subsOverride[i] : (it.subRows || []);
+      // 主定额 = 第一条非管件子目；其余作附加定额行
+      var mainIdx = -1;
+      for (var k = 0; k < subs.length; k++) {
+        if (subs[k].kind !== 'fitting') { mainIdx = k; break; }
+      }
+      if (mainIdx < 0) mainIdx = 0;
+      var main = subs[mainIdx] || {};
+      if (gs) {
+        rows.push([i + 1, it.name, main.code || '', main.name || '', num2(price), r4(it.qty)]);
+      } else {
+        rows.push([i + 1, code, it.name, main.code || '', main.name || '', num2(price), r4(it.qty), it.feature || '']);
+      }
+      subs.forEach(function (sb, k) {
+        if (k === mainIdx) return;
+        if (!(sb.qty > 0)) return;                 // 管件等按 0 计列的子目不输出空行
+        var label = (sb.name || '') + '（数量' + r4(sb.qty) + ' ' + (sb.unit || '') + '）';
+        if (gs) {
+          rows.push(['', '', sb.code, label, '', r4(sb.qty)]);
+        } else {
+          rows.push(['', '', '', sb.code, label, '', r4(sb.qty), '']);
+        }
+      });
+    });
+
+    rows.push([]);
+    if (gs) {
+      rows.push(['合计', '', '', '', num2(total), '']);
+    } else {
+      rows.push(['合计', '', '', '', '', num2(total), '', '']);
+    }
+    return { rows: rows, total: num2(total), cols: gs ? JJ_COLS_GS : JJ_COLS };
+  }
+
   /* ---------- 导出 1：投标文件 ---------- */
   function exportBid(res) {
     var XLSX = global.XLSX;
@@ -230,6 +328,11 @@
     var ws1 = XLSX.utils.aoa_to_sheet(gld.rows);
     ws1['!cols'] = GLD_COLS;
     XLSX.utils.book_append_sheet(wb, ws1, '清单定额报价表');
+
+    var jj = buildJjSheet(res.items, res.bid.prices, {});
+    var wsj = XLSX.utils.aoa_to_sheet(jj.rows);
+    wsj['!cols'] = jj.cols;
+    XLSX.utils.book_append_sheet(wb, wsj, '建经报价表');
 
     var sm = buildSummarySheet(res.items, res.bid.prices);
     var ws2 = XLSX.utils.aoa_to_sheet(sm);
@@ -246,15 +349,22 @@
     var wb = XLSX.utils.book_new();
 
     res.pals.forEach(function (pal, k) {
-      var nat = buildGldNativeSheet(res.items, pal.prices, res.prof.label, pal.k || res.bid.k);
+      var nat = buildGldNativeSheet(res.items, pal.prices, res.prof.label, pal.k || res.bid.k,
+        pal.plan && pal.plan.subs);
       var wsn = XLSX.utils.aoa_to_sheet(nat.rows);
       wsn['!cols'] = GLDN_COLS;
       XLSX.utils.book_append_sheet(wb, wsn, '广联达导入' + String(k + 1).padStart(2, '0'));
-      var gld = buildGldSheet(res.items, pal.prices, true);
+      var gld = buildGldSheet(res.items, pal.prices, true, pal.plan && pal.plan.subs);
       var ws = XLSX.utils.aoa_to_sheet(gld.rows);
       ws['!cols'] = GLD_COLS;
       var name = '参考报价' + String(k + 1).padStart(2, '0');
       XLSX.utils.book_append_sheet(wb, ws, name);
+
+      // 建经格式：使用该份陪标自己的定额方案（换过定额/调过差）
+      var jj = buildJjSheet(res.items, pal.prices, { subs: pal.plan && pal.plan.subs });
+      var wsj = XLSX.utils.aoa_to_sheet(jj.rows);
+      wsj['!cols'] = jj.cols;
+      XLSX.utils.book_append_sheet(wb, wsj, '建经' + String(k + 1).padStart(2, '0'));
     });
 
     // 附加一张参考报价汇总（各份总价一览）
@@ -322,6 +432,7 @@
     buildGldSheet: buildGldSheet,
     buildGldNativeSheet: buildGldNativeSheet,
     buildSummarySheet: buildSummarySheet,
+    buildJjSheet: buildJjSheet,
     exportBid: exportBid,
     exportPals: exportPals,
     exportCheck: exportCheck,
