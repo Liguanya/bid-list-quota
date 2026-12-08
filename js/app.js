@@ -241,8 +241,11 @@
       var q = window.BID_QUOTA_POOL.quota[c];
       if (q.b > 0) priced++; else unpriced++;
     });
-    warns.push('定额池共 <b>' + (priced + unpriced) + '</b> 条，其中 <b>' + priced + '</b> 条已有天津2020基价、可参与换定额；' +
-      '其余 ' + unpriced + ' 条待灌入基价。把《天津市安装工程预算基价（2020）》发我，或点「定额基价库」批量导入，可换范围会立即扩大。');
+    var qbTotal = Object.keys((window.BID_RULES && window.BID_RULES.QUOTA_BASE) || {}).length;
+    warns.push('天津2020《安装工程预算基价》已灌入 <b>' + qbTotal + '</b> 个定额编码（第一至第十册）；' +
+      '其中 <b>' + priced + '</b> 条属可换定额类别（管道/管件/阀门/设备/套管/冲洗/支架），已全部带真实基价参与替换' +
+      (unpriced ? '，另有 ' + unpriced + ' 条待补基价' : '') +
+      '。基价单位＝定额单位，安装费＝基价 × 定额工程量，不再使用估算值。');
     wb.innerHTML = warns.join('<br>');
     wb.classList.remove('hidden');
 
@@ -365,14 +368,18 @@
     if (estCnt > 0) {
       var QB = (window.BID_RULES && window.BID_RULES.QUOTA_BASE) || {};
       var qbAll = Object.keys(QB);
-      var qbLocal = (window.BID_QBASE && window.BID_QBASE.listLocal) ?
-        window.BID_QBASE.listLocal().map(function (x) { return x.code; }) : [];
-      // 本地补充的编码优先展示，便于自证「导入的基价已生效」
-      var qbShow = qbLocal.concat(qbAll.filter(function (c) { return qbLocal.indexOf(c) < 0; }));
-      var qbCodes = qbShow.slice(0, 12).join(' / ') + (qbShow.length > 12 ? ' 等 ' + qbShow.length + ' 个' : '');
-      warns.push('有 <b>' + estCnt + ' 条</b>定额安装费仍为估算（表中标「估」）；已按天津2020《安装工程预算基价》校准 ' +
-        calCnt + ' 条，基价库现有 ' + qbAll.length + ' 个定额编码' + (qbCodes ? '（' + qbCodes + '）' : '') +
-        '。点「定额基价库」可粘贴/导入广联达定额单价，批量补齐剩余定额。');
+      // 展示本次真正用到的定额编码，便于自证「已逐条取真实基价」
+      var used = [];
+      res.items.forEach(function (it) {
+        (it.subRows || []).forEach(function (x) {
+          if (x.cal && x.code && used.indexOf(x.code) < 0) used.push(x.code);
+        });
+      });
+      var qbCodes = used.slice(0, 10).join(' / ') + (used.length > 10 ? ' 等 ' + used.length + ' 个' : '');
+      warns.push('有 <b>' + estCnt + ' 条</b>安装费仍为估算（无对应定额的补项，表中标「估」）；其余 <b>' + calCnt +
+        '</b> 条已按天津2020《安装工程预算基价》逐条取基价' +
+        (used.length ? '（本次用到 ' + qbCodes + '）' : '') +
+        '。基价库共 ' + qbAll.length + ' 个定额编码，覆盖第一至第十册；个别定额如与广联达不一致，点「定额基价库」可粘贴覆盖。');
     }
     var k = res.bid.k;
     if (k > 3 || k < 0.5) {

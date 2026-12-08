@@ -600,6 +600,9 @@
       if (q.b == null || !(q.b > 0)) return;
       if (q.k !== me.k) return;
       if ((q.u || '') !== unit) return;        // 定额单位必须一致（都是 10m）
+      /* 基价倍率闸门：换到安装费差 2 倍以上的定额，清标时一眼能看出异常，
+         只在同一数量级内替换（0.5~2.0 倍），既保证「定额不同」又不失真 */
+      if (me.b > 0 && (q.b < me.b * 0.5 || q.b > me.b * 2.0)) return;
       if (me.k === 'pipe' || me.k === 'fitting') {
         if ((q.mat || '') !== (me.mat || '')) return;
         if (q.dn !== me.dn) {
@@ -616,7 +619,11 @@
           if (!(rt >= 0.75 && rt <= 1.33)) return;
         }
       }
-      if ((q.loc || '') === (me.loc || '')) strict.push(c); else loose.push(c);
+      /* strict 同时要求「同位置 + 同连接方式」；任一不同即降为 loose（跨册/跨连接），
+         这样「关闭跨册替换」时不会把沟槽清单换成螺纹定额 */
+      var sameLoc = (q.loc || '') === (me.loc || '');
+      var sameJ = (q.j || '') === (me.j || '');
+      if (sameLoc && sameJ) strict.push(c); else loose.push(c);
     });
     return { strict: strict, loose: loose };
   }
