@@ -92,6 +92,7 @@ main { padding: 22px 32px 40px; max-width: 1560px; margin: 0 auto; }
   padding: 22px 24px;
   margin-bottom: 20px;
 }
+.hidden { display: none !important; }
 .panel.hidden { display: none; }
 
 .panel-head {
