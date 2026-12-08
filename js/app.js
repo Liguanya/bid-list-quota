@@ -133,6 +133,18 @@
     }, 30);
   }
 
+  /* 手工逐份指定总价：一行一个数，容忍千分位与「元」字样 */
+  function parseManualTargets(text) {
+    var out = [];
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      var t = line.replace(/[,，\s元]/g, '');
+      if (!t) return;
+      var v = parseFloat(t);
+      if (isFinite(v) && v > 0) out.push(v);
+    });
+    return out;
+  }
+
   /* ---------------- 模块二：陪标文件生成 ---------------- */
   function runPal() {
     if (!state.res) {
@@ -146,10 +158,23 @@
     var fl = parseFloat($('palFloat').value);
     var n = parseInt($('palCount').value, 10);
     var st = $('palStrength').value;
+    var manual = $('palMode').value === 'manual';
+    var targets = null;
 
-    if (!isFinite(fl) || fl <= 0) { alert('请输入有效的浮动比例上限'); $('palFloat').focus(); return; }
-    if (fl > 30) fl = 30;
-    if (!isFinite(n) || n < 1 || n > 50) { alert('陪标文件数量需在 1–50 之间'); $('palCount').focus(); return; }
+    if (manual) {
+      targets = parseManualTargets($('palManualText').value);
+      if (!targets.length) {
+        alert('请每行填写一个陪标总造价（元），例如 6050000');
+        $('palManualText').focus();
+        return;
+      }
+      if (targets.length > 50) { alert('最多 50 份，当前填了 ' + targets.length + ' 行'); return; }
+      n = targets.length;
+    } else {
+      if (!isFinite(fl) || fl <= 0) { alert('请输入有效的浮动比例上限'); $('palFloat').focus(); return; }
+      if (fl > 30) fl = 30;
+      if (!isFinite(n) || n < 1 || n > 50) { alert('陪标文件数量需在 1–50 之间'); $('palCount').focus(); return; }
+    }
 
     var btn = $('btnRun');
     btn.disabled = true; btn.textContent = '正在生成陪标文件…';
@@ -157,8 +182,10 @@
     setTimeout(function () {
       try {
         var items = res.items;
-        var targets = A.palTargets(base, fl / 100, n);
-        var pals = A.buildPalFiles(items, targets, { strength: st, bidPrices: res.bid.prices });
+        if (!targets) targets = A.palTargets(base, fl / 100, n);
+        var allowCross = !$('palCross') || $('palCross').checked;
+        var pals = A.buildPalFiles(items, targets,
+          { strength: st, bidPrices: res.bid.prices, allowCross: allowCross });
         pals.forEach(function (p, k) {
           p.offset = base > 0 ? (p.target / base - 1) : 0;
           p.seq = k + 1;
@@ -281,6 +308,7 @@
         : '先在上方完成主标组价，再生成陪标文件';
       if (!parseFloat($('palBase').value) && state.res) $('palBase').value = Math.round(state.res.bidTotal);
       if (pr) { renderPals(); $('panelResult').classList.remove('hidden'); }
+      else if (state.res) { renderResult(state.res); $('panelResult').classList.remove('hidden'); }
       else $('panelResult').classList.add('hidden');
     } else {
       if (state.res) { renderResult(state.res); $('panelResult').classList.remove('hidden'); }
@@ -733,6 +761,13 @@
     initVer();
     document.querySelectorAll('.mode-btn').forEach(function (b) {
       b.addEventListener('click', function () { switchMode(b.getAttribute('data-mode')); });
+    });
+    $('palMode').addEventListener('change', function () {
+      var m = this.value === 'manual';
+      $('palManualBox').hidden = !m;
+      $('palCount').disabled = m;
+      $('palFloat').disabled = m;
+      if (m) $('palManualText').focus();
     });
     $('btnRun').addEventListener('click', run);
     $('btnDemo').addEventListener('click', loadDemo);

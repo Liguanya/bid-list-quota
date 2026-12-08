@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="build" content="20261208a">
+<meta name="build" content="20261208b">
 <title>AI 投标赋能平台 · 主标组价 + 陪标生成</title>
-<link rel="stylesheet" href="css/style.css?v=20261208a">
+<link rel="stylesheet" href="css/style.css?v=20261208b">
 <script>
 /* 构建自愈：index.html 自身会被浏览器/CDN 缓存 10 分钟，导致「服务器已更新但页面还是旧脚本」。
    启动时用带时间戳的请求取 version.txt，与本地 BUILD 不一致就带 ?v= 重载一次（每版只重载一次，避免循环）。 */
 (function () {
-  var BUILD = '20261208a';
+  var BUILD = '20261208b';
   try {
     if (location.protocol === 'file:') return;                    // 本地 file:// 调试不做自愈
     if (sessionStorage.getItem('bid_build') === BUILD) return;     // 本版已重载过
@@ -150,6 +150,30 @@
           <span class="tip">换定额只用「基价已知」的候选，保证总价可精确复现</span>
         </label>
       </div>
+
+      <div class="pal-def">
+        <div class="pal-def-head">
+          <span class="label">各份总造价的定义方式</span>
+          <select id="palMode" class="inline">
+            <option value="auto" selected>按基准 + 浮动比例自动铺开</option>
+            <option value="manual">逐份手工指定总价</option>
+          </select>
+        </div>
+        <div id="palManualBox" hidden>
+          <textarea id="palManualText" spellcheck="false" placeholder="一行一个总价（元），行数即份数，例如：
+6050000
+5980000
+6120000
+5900000"></textarea>
+          <span class="hint">逐份精确指定，不再按浮动比例计算；每份都会精确配平到你填的数字。</span>
+        </div>
+      </div>
+
+      <label class="chk-row">
+        <input type="checkbox" id="palCross" checked>
+        <span>同章节（室内 / 室外）没有候选时，允许跨册替换</span>
+        <i>关闭后更保守：宁可不换定额，也不跨章节套错。当前基价只覆盖 18 个编码，关闭后本专业可能无定额可换。</i>
+      </label>
     </div>
 
     <div class="panel-head" style="margin-top:22px">
@@ -288,15 +312,15 @@
 
 </div>
 
-<script src="js/xlsx.full.min.js?v=20261208a"></script>
-<script src="js/data.js?v=20261208a"></script>
-<script src="js/rules.js?v=20261208a"></script>
-<script src="js/quota_pool.js?v=20261208a"></script>
-<script src="js/qbase.js?v=20261208a"></script>
-<script src="js/algo.js?v=20261208a"></script>
-<script src="js/export.js?v=20261208a"></script>
-<script src="js/importer.js?v=20261208a"></script>
-<script src="js/auth.js?v=20261208a"></script>
-<script src="js/app.js?v=20261208a"></script>
+<script src="js/xlsx.full.min.js?v=20261208b"></script>
+<script src="js/data.js?v=20261208b"></script>
+<script src="js/rules.js?v=20261208b"></script>
+<script src="js/quota_pool.js?v=20261208b"></script>
+<script src="js/qbase.js?v=20261208b"></script>
+<script src="js/algo.js?v=20261208b"></script>
+<script src="js/export.js?v=20261208b"></script>
+<script src="js/importer.js?v=20261208b"></script>
+<script src="js/auth.js?v=20261208b"></script>
+<script src="js/app.js?v=20261208b"></script>
 </body>
 </html>

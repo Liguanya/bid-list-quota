@@ -609,7 +609,9 @@
         rows.forEach(function (r) {
           if (r.kind !== 'pipe') return;
           var cd = poolCandidates(r, it.feature, { drift: cfg.drift });
-          var cand = cd.strict.length ? cd.strict : cd.loose;
+          /* 同章节（同室内/室外）候选优先；没有时才考虑跨册，允许由调用方关闭 */
+          var cand = cd.strict.length ? cd.strict
+            : (opt.allowCross === false ? [] : cd.loose);
           if (!cand.length) return;
           if (Math.random() > cfg.swap) return;
           var pick = cand[Math.floor(Math.random() * cand.length)];

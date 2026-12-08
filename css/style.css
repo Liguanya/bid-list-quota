@@ -518,3 +518,22 @@ select:focus { outline: none; border-color: var(--teal-500); box-shadow: 0 0 0 3
   border-radius: 4px; padding: 0 4px; font-size: 10.5px; margin-left: 3px;
   font-family: inherit; vertical-align: 1px;
 }
+
+.chk-row {
+  display: flex; align-items: flex-start; gap: 9px; margin-top: 14px;
+  font-size: 13px; color: var(--ink-2); line-height: 1.6; cursor: pointer;
+}
+.chk-row input { margin-top: 3px; width: 15px; height: 15px; accent-color: #14b8a6; flex: none; }
+.chk-row i { font-style: normal; color: var(--ink-3); font-size: 12px; }
+
+.pal-def { margin-top: 16px; }
+.pal-def-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.pal-def-head .label { font-size: 13px; color: var(--ink-2); font-weight: 600; }
+select.inline { width: auto; min-width: 280px; padding: 7px 10px; }
+#palManualText {
+  width: 100%; box-sizing: border-box; height: 110px; resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px; line-height: 1.7; padding: 9px 12px;
+  border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: #fcfdfe;
+}
+#palManualText:focus { outline: none; border-color: var(--teal-500); box-shadow: 0 0 0 3px rgba(20, 184, 166, .13); }

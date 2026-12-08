@@ -34,6 +34,20 @@
       if (isFinite(v) && v > 0) merged[k] = v;
     });
     R.QUOTA_BASE = merged;
+    /* 同步到定额池：陪标「随机换定额」只挑基价已知的候选，
+       这里把新灌入的基价直接写回池，导入后立即扩大可换范围，无需重新构建 */
+    var P = global.BID_QUOTA_POOL;
+    if (P && P.quota) {
+      Object.keys(P.quota).forEach(function (c) {
+        var v = Number(merged[c]);
+        if (isFinite(v) && v > 0) P.quota[c].b = v;
+      });
+      if (P.meta) {
+        P.meta.priced = Object.keys(P.quota).filter(function (c) {
+          return P.quota[c].b > 0;
+        }).length;
+      }
+    }
     return merged;
   }
 

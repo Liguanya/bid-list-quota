@@ -233,7 +233,7 @@
   }
 
   /* ---------- 清单汇总（8 列） ---------- */
-  function buildSummarySheet(items, prices) {
+  function buildSummarySheet(items, prices, subsOv) {
     var head = ['序号', '项目编码', '项目名称', '定额编码', '定额名称', '项目特征', '计量单位', '工程量',
       '主材/设备费(元)', '定额安装费(元)', '单价(元)', '合价(元)', '占比(%)'];
     var rows = [head];
@@ -241,12 +241,15 @@
     items.forEach(function (it, i) { total += num2(it.qty * prices[i]); });
     items.forEach(function (it, i) {
       var amt = num2(it.qty * prices[i]);
-      var sr = it.subRows || [];
+      var sr = (subsOv && subsOv[i] && subsOv[i].length) ? subsOv[i] : (it.subRows || []);
       var codes = sr.length ? sr.map(function (x) { return x.code; }).join(' ＋ ') : (it.quota || '—');
       var names = sr.length ? sr.map(function (x) { return x.name; }).join(' ＋ ') : (it.quotaName || '—');
+      var ins = 0;
+      sr.forEach(function (x) { ins += (x.install || 0); });
+      if (!sr.length) ins = it.insTotal || 0;
       rows.push([
         it.seq, it.code12 || it.code, it.name, codes, names, it.feature, it.unit, it.qty,
-        it.matPrice > 0 ? num2(it.matPrice) : 0, num2(it.insTotal || 0), num2(prices[i]), amt,
+        it.matPrice > 0 ? num2(it.matPrice) : 0, num2(ins), num2(prices[i]), amt,
         total > 0 ? pct(amt / total) : 0
       ]);
     });
@@ -365,6 +368,13 @@
       var wsj = XLSX.utils.aoa_to_sheet(jj.rows);
       wsj['!cols'] = jj.cols;
       XLSX.utils.book_append_sheet(wb, wsj, '建经' + String(k + 1).padStart(2, '0'));
+
+      // 核算表：清单汇总（保持与主标一致的表式），陪标换过定额时按该份方案重算安装费
+      var sm = buildSummarySheet(res.items, pal.prices, pal.plan && pal.plan.subs);
+      var wss = XLSX.utils.aoa_to_sheet(sm);
+      wss['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 34 }, { wch: 11 }, { wch: 42 }, { wch: 46 },
+        { wch: 8 }, { wch: 12 }, { wch: 13 }, { wch: 15 }, { wch: 9 }];
+      XLSX.utils.book_append_sheet(wb, wss, '汇总' + String(k + 1).padStart(2, '0'));
     });
 
     // 附加一张参考报价汇总（各份总价一览）
