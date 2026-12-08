@@ -564,28 +564,59 @@
   /* 候选定额：同 kind、同材质、同管径档，基价已知，连接方式兼容。
    * 分两级：strict = 同位置（室内/室外不混），loose = 允许跨册跨位置。
    * 返回 {strict:[], loose:[]}，planPal 优先用 strict。 */
+  /* 可参与换定额的子目类别：管道 / 管件 / 阀门 / 设备 / 套管 / 冲洗 */
+  var SWAPPABLE = { pipe: 1, fitting: 1, valve: 1, device: 1, sleeve: 1, flush: 1 };
+
+  /* 名称族：去掉管径/规格/括号，得到「同一类定额」的指纹。
+     例：室内管道 钢管(沟槽连接) 公称直径100mm以内 → 室内管道钢管沟槽连接 */
+  function famOf(name) {
+    return String(name == null ? '' : name)
+      .replace(/公称直径\s*\d+\s*(?:mm)?\s*以内/g, '')
+      .replace(/(?:DN|De|φ|Φ)\s*\d+/ig, '')
+      .replace(/\d+(?:\.\d+)?\s*(?:mm|kW|kg|t|m3|m2|m|℃)/ig, '')
+      .replace(/[（(][^）)]*[）)]/g, '')
+      .replace(/[\s（）()【】\[\]、,，。·]/g, '')
+      .replace(/以内|以下/g, '');
+  }
+
+  /* 候选定额：同类别、同定额单位。
+   * 管道/管件：同材质 + 同管径档（激进档允许 ±1 档）+ 连接方式受项目特征约束；
+   * 其它类别（阀门/设备/套管）：同名称族 + 同管径档（无管径时按名称族）。
+   * 分两级：strict = 同位置（室内/室外不混），loose = 允许跨册跨位置。
+   * 返回 {strict:[], loose:[]}，planPal 优先用 strict。 */
   function poolCandidates(sb, feature, opt) {
     var P = poolOf();
     if (!P || !P.quota) return { strict: [], loose: [] };
     var me = P.quota[sb.code];
-    if (!me || !me.dn || !me.mat) return { strict: [], loose: [] };
+    if (!me || !SWAPPABLE[me.k]) return { strict: [], loose: [] };
     var want = jointWanted(feature);
     var drift = (opt && opt.drift) || 0;       // 激进档：允许相邻管径档
+    var fam = famOf(me.n);
+    var unit = sb.unit || me.u || '';
     var strict = [], loose = [];
     Object.keys(P.quota).forEach(function (c) {
       if (c === sb.code) return;
       var q = P.quota[c];
       if (q.b == null || !(q.b > 0)) return;
       if (q.k !== me.k) return;
-      if (q.mat !== me.mat) return;
-      if (q.u !== sb.unit) return;             // 定额单位必须一致（都是 10m）
-      if (q.dn !== me.dn) {
-        if (!(drift > 0)) return;
-        var ratio = q.dn / me.dn;
-        if (!(ratio >= 0.75 && ratio <= 1.33)) return;   // 只允许 ±1 档
+      if ((q.u || '') !== unit) return;        // 定额单位必须一致（都是 10m）
+      if (me.k === 'pipe' || me.k === 'fitting') {
+        if ((q.mat || '') !== (me.mat || '')) return;
+        if (q.dn !== me.dn) {
+          if (!(drift > 0) || !me.dn || !q.dn) return;
+          var ratio = q.dn / me.dn;
+          if (!(ratio >= 0.75 && ratio <= 1.33)) return;   // 只允许 ±1 档
+        }
+        if (want && q.j && q.j !== want) return;           // 连接方式受项目特征约束
+      } else {
+        if (!fam || famOf(q.n) !== fam) return;            // 非管道类：同名称族
+        if (me.dn && q.dn && q.dn !== me.dn) {
+          if (!(drift > 0)) return;
+          var rt = q.dn / me.dn;
+          if (!(rt >= 0.75 && rt <= 1.33)) return;
+        }
       }
-      if (want && q.j && q.j !== want) return;           // 连接方式受项目特征约束
-      if (q.loc === me.loc) strict.push(c); else loose.push(c);
+      if ((q.loc || '') === (me.loc || '')) strict.push(c); else loose.push(c);
     });
     return { strict: strict, loose: loose };
   }
@@ -607,7 +638,9 @@
       // ① 换定额（仅管道主定额）
       if (P && P.quota && cfg.swap > 0) {
         rows.forEach(function (r) {
-          if (r.kind !== 'pipe') return;
+          var me = P.quota[r.code];
+          if (!me || !SWAPPABLE[me.k]) return;      // 只换池内已登记类别的子目
+          if (!(r.qty > 0)) return;                 // 量为 0 的子目（管件）不换，换了也不影响总价
           var cd = poolCandidates(r, it.feature, { drift: cfg.drift });
           /* 同章节（同室内/室外）候选优先；没有时才考虑跨册，允许由调用方关闭 */
           var cand = cd.strict.length ? cd.strict
@@ -840,6 +873,8 @@
     fitTotal: fitTotal,
     generate: generate,
     STRENGTH: STRENGTH,
+    SWAPPABLE: SWAPPABLE,
+    famOf: famOf,
     jointWanted: jointWanted,
     poolCandidates: poolCandidates,
     planPal: planPal,
