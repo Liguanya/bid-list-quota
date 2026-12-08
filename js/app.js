@@ -365,6 +365,14 @@
         if (x.cal) calCnt++; else estCnt++;
       });
     });
+    /* 本地补充基价会静默覆盖内置基价，必须在主界面提示，避免「安装费被改了还不知道」 */
+    try {
+      var qs = window.BID_QBASE && window.BID_QBASE.stats ? window.BID_QBASE.stats() : null;
+      if (qs && qs.local > 0) {
+        warns.push('当前有 <b>' + qs.local + ' 条</b>定额基价来自本地补充（覆盖了内置基价），本次安装费按本地值计算；点「定额基价库」可查看或「清空本地补充」还原为天津2020 原值。');
+      }
+    } catch (e) { /* 基价库未加载 */ }
+
     if (estCnt > 0) {
       var QB = (window.BID_RULES && window.BID_RULES.QUOTA_BASE) || {};
       var qbAll = Object.keys(QB);

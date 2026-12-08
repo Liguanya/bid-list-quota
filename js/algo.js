@@ -584,6 +584,18 @@
    * 其它类别（阀门/设备/套管）：同名称族 + 同管径档（无管径时按名称族）。
    * 分两级：strict = 同位置（室内/室外不混），loose = 允许跨册跨位置。
    * 返回 {strict:[], loose:[]}，planPal 优先用 strict。 */
+  /* 定额所属「系统/专业」：燃气、通风空调、电气与水系统（给排水/消防/工业管道）之间不互相顶替，
+     否则消防管道会被套成「室内燃气镀锌钢管」，清标时一眼看出套错专业册 */
+  function sysOf(nm) {
+    var s = String(nm == null ? '' : nm);
+    if (/燃气/.test(s)) return 'gas';
+    if (/通风|空调|风管|风机|风口|风阀|散流器|百叶|消声/.test(s)) return 'hvac';
+    if (/电缆|导线|配管|配线|桥架|母线|灯具|开关|插座|配电|接地|防雷|电气/.test(s)) return 'elec';
+    if (/水喷淋|消火栓|喷头|报警阀|消防|灭火/.test(s)) return 'fire';
+    return 'water';      // 给排水 / 工业管道 / 采暖 统一视为水系统
+  }
+  var CROSS_OK = { water: 1, fire: 1, ind: 1 };
+
   function poolCandidates(sb, feature, opt) {
     var P = poolOf();
     if (!P || !P.quota) return { strict: [], loose: [] };
@@ -600,11 +612,19 @@
       if (q.b == null || !(q.b > 0)) return;
       if (q.k !== me.k) return;
       if ((q.u || '') !== unit) return;        // 定额单位必须一致（都是 10m）
+      /* 跨专业闸门：燃气/通风空调/电气 与水系统（给排水/消防/工业管道）互不顶替 */
+      var g1 = sysOf(me.n), g2 = sysOf(q.n);
+      if (g1 !== g2 && !(CROSS_OK[g1] && CROSS_OK[g2])) return;
       /* 基价倍率闸门：换到安装费差 2 倍以上的定额，清标时一眼能看出异常，
          只在同一数量级内替换（0.5~2.0 倍），既保证「定额不同」又不失真 */
       if (me.b > 0 && (q.b < me.b * 0.5 || q.b > me.b * 2.0)) return;
       if (me.k === 'pipe' || me.k === 'fitting') {
-        if ((q.mat || '') !== (me.mat || '')) return;
+        /* 材质：默认必须一致；激进档允许在「碳钢系」（镀锌/焊接/无缝/未标注）之间互替，
+           因为这几类定额的人材机构成相近，清单特征里通常也只写「钢管」 */
+        if ((q.mat || '') !== (me.mat || '')) {
+          var STEEL = { galv: 1, welded: 1, seamless: 1, '': 1 };
+          if (!(drift > 0 && STEEL[me.mat || ''] && STEEL[q.mat || ''])) return;
+        }
         if (q.dn !== me.dn) {
           if (!(drift > 0) || !me.dn || !q.dn) return;
           var ratio = q.dn / me.dn;
@@ -628,6 +648,26 @@
     return { strict: strict, loose: loose };
   }
 
+  /* 把一条子目换成候选池里的另一条定额（同材质同管径，或同名称族），重算安装费 */
+  function applySwap(r, cand, isStrict, stat, used) {
+    var P = poolOf();
+    /* 同一批陪标里尽量不复用「同一个 旧码→新码」组合，否则几份陪标的定额方案会撞车 */
+    var pool = cand;
+    if (used) {
+      var fresh = cand.filter(function (c) { return !used[r.code + '>' + c]; });
+      if (fresh.length) pool = fresh;
+    }
+    var pick = pool[Math.floor(Math.random() * pool.length)];
+    var q = P.quota[pick];
+    r.from = r.code; r.code = pick; r.name = q.n; r.unit = q.u;
+    r.install = r2(q.b * r.qty); r.cal = true; r.swapped = true;
+    r.crossBook = !isStrict;
+    if (used) used[r.from + '>' + r.code] = 1;
+    stat.swapped++;
+    if (r.crossBook) stat.cross++;
+    return r;
+  }
+
   /* 为一份陪标生成「定额方案」：每项的子目行 + 主材/安装费调整系数 */
   function planPal(items, opt) {
     opt = opt || {};
@@ -643,6 +683,7 @@
       });
 
       // ① 换定额（仅管道主定额）
+      var pending = [];                          // 有候选但本轮没换成的行，用于「至少换 1 条」兜底
       if (P && P.quota && cfg.swap > 0) {
         rows.forEach(function (r) {
           var me = P.quota[r.code];
@@ -653,15 +694,16 @@
           var cand = cd.strict.length ? cd.strict
             : (opt.allowCross === false ? [] : cd.loose);
           if (!cand.length) return;
+          pending.push({ r: r, cand: cand, strict: cd.strict.length > 0 });
           if (Math.random() > cfg.swap) return;
-          var pick = cand[Math.floor(Math.random() * cand.length)];
-          var q = P.quota[pick];
-          r.from = r.code; r.code = pick; r.name = q.n; r.unit = q.u;
-          r.install = r2(q.b * r.qty); r.cal = true; r.swapped = true;
-          r.crossBook = cd.strict.length ? false : true;
-          stat.swapped++;
-          if (r.crossBook) stat.cross++;
+          applySwap(r, cand, cd.strict.length > 0, stat, opt.usedSwap);
         });
+        /* 兜底：这一项有可换对象却一条没换（随机未命中），强制换一条，
+           否则会出现「整份陪标定额组合与主标完全一致」的废标风险 */
+        if (stat.swapped === 0 && pending.length) {
+          var one = pending[Math.floor(Math.random() * pending.length)];
+          applySwap(one.r, one.cand, one.strict, stat, opt.usedSwap);
+        }
       }
 
       // ② 附加子目取舍（水冲洗/消毒冲洗 是否单列）
@@ -722,9 +764,10 @@
     var jitter = opt.jitter != null ? opt.jitter : 0.02;
     var pals = [];
     var used = [];                        // 已用单价，保证两两不同
+    var usedSwap = {};                    // 已用「旧码>新码」组合，避免几份陪标换到同一条定额
     for (var t = 0; t < targets.length; t++) {
       var Tk = targets[t];
-      var plan = planPal(items, opt);
+      var plan = planPal(items, Object.assign({}, opt, { usedSwap: usedSwap }));
       var base = baseOfPlan(items, plan);
       var s0 = 0;
       for (var a = 0; a < items.length; a++) s0 += items[a].qty * base[a];
