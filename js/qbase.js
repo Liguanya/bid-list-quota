@@ -61,9 +61,18 @@
 
   function stats() {
     var R = global.BID_RULES || {};
+    /* over = 本地补充里覆盖了内置值的条数；add = 内置没有、纯新增的条数 */
+    var over = 0, add = 0;
+    Object.keys(local).forEach(function (k) {
+      var v = Number(local[k]);
+      if (!isFinite(v) || v <= 0) return;
+      if (builtin[k] != null) over++; else add++;
+    });
     return {
       builtin: Object.keys(builtin).length,
       local: Object.keys(local).length,
+      over: over,
+      add: add,
       total: Object.keys(R.QUOTA_BASE || {}).length
     };
   }

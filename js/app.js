@@ -369,7 +369,7 @@
     try {
       var qs = window.BID_QBASE && window.BID_QBASE.stats ? window.BID_QBASE.stats() : null;
       if (qs && qs.local > 0) {
-        warns.push('当前有 <b>' + qs.local + ' 条</b>定额基价来自本地补充（覆盖了内置基价），本次安装费按本地值计算；点「定额基价库」可查看或「清空本地补充」还原为天津2020 原值。');
+        warns.push('当前有 <b>' + qs.local + ' 条</b>定额基价来自本地补充（其中覆盖内置 <b>' + qs.over + '</b> 条、新增 <b>' + qs.add + '</b> 条），本次安装费按本地值计算；点「定额基价库」可查看或「清空本地补充」还原为天津2020 原值。');
       }
     } catch (e) { /* 基价库未加载 */ }
 
@@ -682,8 +682,11 @@
     function statText() {
       var st = Q.stats();
       var s = '内置基价 <b>' + st.builtin + '</b> 条（rules.js）';
-      if (st.local) s += ' ＋ 本地补充 <b>' + st.local + '</b> 条';
+      if (st.local) {
+        s += ' ＋ 本地补充 <b>' + st.local + '</b> 条（覆盖内置 <b>' + st.over + '</b> 条、新增 <b>' + st.add + '</b> 条）';
+      }
       s += '，当前生效 <b>' + st.total + '</b> 个定额编码。';
+      if (st.local) s += ' 本地补充优先于内置，核对安装费前先确认是否仍需要。';
       return s;
     }
     function paint() { $('qbStat').innerHTML = statText(); }
