@@ -26,9 +26,13 @@ function ok(cond, msg, extra) {
 console.log('定额池：' + Object.keys(P.quota).length + ' 条，有基价 ' +
   Object.keys(P.quota).filter(c => P.quota[c].b > 0).length + ' 条\n');
 
-/* 用消防 120 项真实清单 */
-const raw = require('/tmp/oracle/items.json');
-const rows = raw.map((it, i) => [i + 1, it.code, it.name, it.name, it.unit, it.qty]);
+/* 优先用消防 120 项真实清单（若存在），否则用内置消防示例清单，保证测试不依赖外部临时文件 */
+let raw;
+try { raw = require('/tmp/oracle/items.json'); }
+catch (e) { raw = require('./fixtures_fire_demo.json'); }
+const rows = Array.isArray(raw[0])
+  ? raw.map(r => [r[0], r[1], r[2], r[3], r[4], r[5]])
+  : raw.map((it, i) => [i + 1, it.code, it.name, it.name, it.unit, it.qty]);
 const res = A.generate(rows, 'fire', { target: 6000000, maxFloat: 3, count: 1 });
 res.items.forEach((it, i) => { it.seq = i + 1; });
 console.log('主标：' + res.items.length + ' 项，合计 ' + res.bidTotal + '\n');
