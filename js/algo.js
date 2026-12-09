@@ -139,6 +139,55 @@
     return 120;
   }
 
+
+  /* ---------------- 查漏补缺：清单指引 + 预算基价 兜底匹配 ----------------
+     当规则内核与关键词规则都未命中时，用 qdfill 引擎按名称相似度匹配清单/定额。
+     返回 null 表示没有可用结果，交回原兜底逻辑。 */
+  var _qMetaLoading = false;
+  function ensureQuotaMeta(cb) {
+    var w = (typeof window !== 'undefined') ? window : null;
+    if (!w) { cb(); return; }
+    if (w.BID_QUOTA_META || _qMetaLoading) { if (w.BID_QUOTA_META) cb(); return; }
+    _qMetaLoading = true;
+    var s = document.createElement('script');
+    s.src = 'js/quota_meta.js?v=' + ((document.querySelector('meta[name=build]') || {}).content || '1');
+    s.onload = function () { _qMetaLoading = false; cb(); };
+    s.onerror = function () { _qMetaLoading = false; cb(); };
+    document.head.appendChild(s);
+  }
+
+  function qBaseToUnit(base, qUnit, lUnit) {
+    var q = String(qUnit || '').trim(), l = String(lUnit || '').trim();
+    if (!base || base <= 0) return 0;
+    if (q === l) return base;
+    var m = q.match(/^(10|100)/);
+    var f = m ? Number(m[1]) : 1;
+    var qb = m ? q.slice(m[0].length) : q;
+    if (qb === l) return base / f;
+    // 单位族不同（如定额 t、清单 kg）时按 1000 换算
+    if (qb === 't' && l === 'kg') return base / 1000 / f;
+    if (qb === 'kg' && l === 't') return base * 1000 / f;
+    return base / f;
+  }
+
+  function qdfillMatch(item, profKey) {
+    var w = (typeof window !== 'undefined') ? window : null;
+    if (!w || !w.QDFILL || !w.BID_QUOTA_META) return null;
+    var r = null;
+    try { r = w.QDFILL.find(item.name, profKey, item.unit, 1, 1); } catch (e) { r = null; }
+    if (!r || !r.length) return null;
+    var t = r[0], q = (t['定额'] || [])[0];
+    if (!q || !q['编码']) return null;
+    var price = qBaseToUnit(q['基价'], q['单位'], item.unit);
+    if (!price || price <= 0) return null;
+    return {
+      price: price, quota: q['编码'], quotaName: q['名称'], hit: 'qdfill', factor: 1,
+      qdCode: t['清单编码'], qdName: t['清单名称'], conf: t['置信'],
+      quotaUnit: q['单位'] || item.unit, quotaFactor: 1, qBase: q['基价'],
+      ruleInfo: { cat: '查漏补缺', matName: '', matPrice: 0, ins: 0, note: '按名称相似度匹配清单/定额' }
+    };
+  }
+
   /* ---------------- 单项基准价 ---------------- */
   function priceItem(item, prof, profKey) {
     // ① 定额匹配内核（原版照抄概预算站：名称识别 → 类别 DEF → 定额子目 → 主材价）
@@ -158,6 +207,9 @@
         };
       }
     }
+    // ② 查漏补缺兜底：名称相似度匹配清单 + 定额（未命中规则内核时）
+    var qf = qdfillMatch(item, profKey);
+    if (qf) return qf;
     var mr = matchRule(item, prof);
     var price = 0, quota = '', quotaName = '', hit = mr.hit;
     if (mr.rule) {
@@ -901,6 +953,7 @@
         code9: items.filter(function (it) { return it.hit === 'code9'; }).length,
         chapter: items.filter(function (it) { return it.hit === 'chapter'; }).length,
         kw: items.filter(function (it) { return it.hit === 'kw'; }).length,
+        qdfill: items.filter(function (it) { return it.hit === 'qdfill'; }).length,
         zeroQty: zeroQty.length,
         maxFloat: maxFloatPct
       }
@@ -913,6 +966,8 @@
     extractSpec: extractSpec,
     pickPrice: pickPrice,
     matchRule: matchRule,
+    qdfillMatch: qdfillMatch,
+    ensureQuotaMeta: ensureQuotaMeta,
     priceItem: priceItem,
     parseRows: parseRows,
     quotaRowsOf: quotaRowsOf,

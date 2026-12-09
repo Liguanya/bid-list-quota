@@ -404,6 +404,7 @@
     if (s.code9) hitParts.push('精确 ' + s.code9);
     if (s.chapter) hitParts.push('章节 ' + s.chapter);
     if (s.kw) hitParts.push('关键词 ' + s.kw);
+    if (s.qdfill) hitParts.push('查漏补缺 ' + s.qdfill);
     $('resultHint').textContent =
       res.prof.label + ' · ' + res.items.length + ' 项清单 · 总体系数 ' + res.bid.k.toFixed(4) +
       ' · 基准总价 ' + fmt(res.bid.baseTotal) + ' 元' +
@@ -429,7 +430,10 @@
           head =
             '<td class="num" rowspan="' + subs.length + '">' + esc(it.seq) + '</td>' +
             '<td class="mono" rowspan="' + subs.length + '">' + esc(it.code12 || it.code) + '</td>' +
-            '<td rowspan="' + subs.length + '">' + esc(it.name) + '</td>';
+            '<td rowspan="' + subs.length + '">' + esc(it.name) +
+              (it.qdCode ? '<div class="qd-tip">清单建议 ' + esc(it.qdCode) + ' ' + esc(it.qdName || '') +
+                ' · 置信 ' + (it.conf >= 0.62 ? '高' : it.conf >= 0.45 ? '中' : '低') + '</div>' : '') +
+            '</td>';
         }
         var tail = '';
         if (k === 0) {
@@ -775,6 +779,8 @@
   /* ---------------- 绑定 ---------------- */
   function init() {
     initQbase();
+    // 预取定额名称/单位表（查漏补缺兜底用），不阻塞首屏
+    try { A.ensureQuotaMeta(function () {}); } catch (e) {}
     renderTabs();
     initUpload();
     initVer();

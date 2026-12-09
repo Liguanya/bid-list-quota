@@ -538,3 +538,6 @@ select.inline { width: auto; min-width: 280px; padding: 7px 10px; }
   border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: #fcfdfe;
 }
 #palManualText:focus { outline: none; border-color: var(--teal-500); box-shadow: 0 0 0 3px rgba(20, 184, 166, .13); }
+
+/* 查漏补缺：清单建议小字提示 */
+.qd-tip{margin-top:2px;font-size:11px;line-height:1.35;color:#0f766e;opacity:.9}
