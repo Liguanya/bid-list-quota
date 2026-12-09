@@ -182,7 +182,7 @@
     if (stat) {
       var on = b.cards.filter(function (c) { return c.status === 'online'; }).length;
       var all = b.cards.length;
-      var extra = key === 'price' ? '<span class="stat-pill">库内条目 <b id="dbCount">—</b></span>' : '';
+      var extra = key === 'price' ? ' <span class="stat-pill">库内条目 <b id="dbCount">—</b></span>' : '';
       stat.innerHTML = '<span class="stat-pill">已上线 <b>' + on + '</b> / 共 ' + all + '</span>' + extra;
     }
     Array.prototype.forEach.call(grid.querySelectorAll('.card-btn[data-url]'), function (btn) {
