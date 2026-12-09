@@ -570,7 +570,9 @@
         matName: '调试（不计主材）', matPrice: 0, ins: INS.debug, base: r2(INS.debug), note: '不计主材' };
     }
     // 消火栓
-    if (/消火栓/.test(name) && !/稳压|接合器|箱内|调试/.test(name)) {
+    // 注意：消火栓钢管 / 消火栓管道 属管道安装，必须排除后交给 ⑧ 管道分支，
+    // 否则会被当成「室内消火栓（栓箱+水带+水枪）安装」，按 m 计套 950 元/套主材，合价虚高数十倍
+    if (/消火栓/.test(name) && !/稳压|接合器|箱内|调试|钢管|管道/.test(name)) {
       var out = /室外/.test(txt);
       var dual = /双栓/.test(txt);
       if (out) {
@@ -585,11 +587,20 @@
         matName: dual ? '双栓消火栓箱（含2×DN65栓口、2支水枪、2×25m水带）' : '单栓消火栓箱（含DN65栓口、水枪、25m衬胶水带）',
         matPrice: hp, ins: insH, base: r2(hp + insH), note: /试验/.test(txt) ? '试验消火栓，按单栓套用' : '' };
     }
-    // 水泵接合器
+    // 水泵接合器（形式 地上式/墙壁式/地下式 是独立定额，不能只按管径就近向上）
     if (/接合器/.test(name)) {
       var sp = tierPrice(T.firew.siamese.tiers, d || 150).price;
-      return { ok: true, cat: 'siamese', quota: '7-56', quotaName: '消防水泵接合器安装 地下式 公称直径150mm以内', unit: '套',
-        matName: '地下式消防水泵接合器（含安全阀、止回阀、闸阀）', matPrice: sp, ins: INS.siamese, base: r2(sp + INS.siamese), note: '' };
+      var sf = /地上/.test(txt) ? 'ground' : (/墙壁|墙面/.test(txt) ? 'wall' : 'under');
+      var sg = (d || 150) > 100 ? 150 : 100;
+      var SF = {
+        under:  { base: 55, nm: '地下式', mat: '地下式' },
+        ground: { base: 57, nm: '地上式', mat: '地上式' },
+        wall:   { base: 59, nm: '墙壁式', mat: '墙壁式' }
+      }[sf];
+      var sq = '7-' + (SF.base + (sg === 150 ? 1 : 0));
+      return { ok: true, cat: 'siamese', quota: sq, quotaName: '消防水泵接合器安装 ' + SF.nm + ' 公称直径' + sg + 'mm以内', unit: '套',
+        matName: SF.mat + '消防水泵接合器 DN' + sg + '（含安全阀、止回阀、闸阀）', matPrice: sp, ins: INS.siamese, base: r2(sp + INS.siamese),
+        note: sf === 'under' ? '' : SF.nm + ' DN' + sg };
     }
     // 末端试水装置
     if (/末端试水/.test(name)) {
@@ -605,13 +616,23 @@
         matName: '七氟丙烷灭火装置（含钢瓶、阀件、喷头）', matPrice: gp, ins: INS.gas, base: r2(gp + INS.gas), fallback: true,
         note: '成套设备，按设备价＋安装费估算，待厂家询价复核' };
     }
-    // 湿式报警阀等
+    // 报警阀：湿式走 7-12~7-16 湿式报警装置安装（与清单 030901004 报警装置对应）；
+    // 干式/雨淋/预作用 天津2020 无独立报警装置子目，借用 8-62x 焊接法兰阀门 + 成套主材
     if (/报警阀/.test(name)) {
       var ap = tablePrice(VALVE_MAT.wetAlarm, d || 150);
       var insA = feeOf(INS.alarm, d || 150);
+      var wetOnly = !/干式|雨淋|预作用/.test(S(txt) + S(name));
+      if (wetOnly) {
+        var wdns = [65, 80, 100, 150, 200], wi = nearIdx(wdns, d || 150);
+        var wq = '7-' + (12 + wi);
+        return { ok: true, cat: 'alarmValve', quota: wq,
+          quotaName: '湿式报警装置安装 公称直径' + wdns[wi] + 'mm以内', unit: '组',
+          matName: '湿式报警阀 DN' + wdns[wi], matPrice: ap, ins: insA, base: r2(ap + insA),
+          note: '' };
+      }
       return { ok: true, cat: 'alarmValve', quota: '8-' + (620 + nearIdx([65, 80, 100, 125, 150, 200, 250, 300, 350, 400], d || 150)),
-        quotaName: '焊接法兰阀门 公称直径' + (d || 150) + 'mm以内（湿式报警阀）', unit: '个',
-        matName: '湿式报警阀', matPrice: ap, ins: insA, base: r2(ap + insA), note: '主材按湿式报警阀成套价调整' };
+        quotaName: '焊接法兰阀门 公称直径' + (d || 150) + 'mm以内（报警阀）', unit: '个',
+        matName: '报警阀', matPrice: ap, ins: insA, base: r2(ap + insA), note: '主材按报警阀成套价调整' };
     }
     return null;
   }

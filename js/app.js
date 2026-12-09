@@ -103,6 +103,8 @@
 
   /* ---------------- 运行 ---------------- */
   function run() {
+    var _pr0 = $('panelResult');
+    if (_pr0) _pr0.setAttribute('data-ready', '0');
     if (state.mode === 'pal') { runPal(); return; }
     var target = parseFloat($('inpTarget').value);
     var raw = $('inpRows').value;
@@ -426,7 +428,10 @@
     $('resultHint').textContent =
       res.prof.label + ' · ' + res.items.length + ' 项清单 · 总体系数 ' + res.bid.k.toFixed(4) +
       ' · 基准总价 ' + fmt(res.bid.baseTotal) + ' 元' +
-      (hitParts.length ? ' · 定额命中 ' + (s.count - s.fallback) + ' 项（' + hitParts.join(' / ') + '）' : '');
+      (hitParts.length ? ' · 定额命中 ' + (s.count - s.fallback) + ' 项（' + hitParts.join(' / ') + '）' : '') +
+      ' · 已完成';
+    // 结果渲染+调差完成标记：自动化/人工读数以此为准，避免读到两阶段渲染的中间值
+    $('panelResult').setAttribute('data-ready', '1');
   }
 
   /* 表格：一个清单项套多个定额时，定额编码/名称/安装费分行罗列。

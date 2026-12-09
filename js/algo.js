@@ -16,7 +16,17 @@
   var MIN_PRICE = 0.01; // 综合单价下限（0.01 元）
   function r2(x) { return Math.round((x + Number.EPSILON) * 100) / 100; }
   function r4(x) { return Math.round((x + Number.EPSILON) * 10000) / 10000; }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
+  /* 可复现随机数：同一份清单（专业+名称/单位/工程量+目标总价）必须得到同一套报价，
+     否则两次导出的单价不同、无法复算对账。用 FNV-1a 字符串哈希作种子 + LCG 替代 Math.random。 */
+  var _seed = 0x2f6e2b1 >>> 0;
+  function seedOf(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 16777619) >>> 0; }
+    return h >>> 0 || 1;
+  }
+  function resetSeed(str) { _seed = seedOf(String(str || '')) >>> 0; }
+  function rand() { _seed = (_seed * 1664525 + 1013904223) >>> 0; return _seed / 4294967296; }
+  function rnd(a, b) { return a + rand() * (b - a); }
   function sum(arr) { var s = 0; for (var i = 0; i < arr.length; i++) s += arr[i]; return s; }
 
   /* ---------------- 规格提取 ---------------- */
@@ -159,7 +169,7 @@
   // 定额单位前缀 → 换算除数（10m³→10、100m²→100、其余→1）
   function unitDiv(u) {
     var t = String(u || '').trim().replace(/³/g, '3').replace(/²/g, '2');
-    var m = t.match(/^(10|100)/);
+    var m = t.match(/^(100|10)/);   // 必须 100 在前：/^(10|100)/ 会把 100m² 误读成 10
     return m ? Number(m[1]) : 1;
   }
 
@@ -168,7 +178,7 @@
         l = String(lUnit || '').trim().replace(/³/g, '3').replace(/²/g, '2');
     if (!base || base <= 0) return 0;
     if (q === l) return base;
-    var m = q.match(/^(10|100)/);
+    var m = q.match(/^(100|10)/);
     var f = m ? Number(m[1]) : 1;
     var qb = m ? q.slice(m[0].length) : q;
     if (qb === l) return base / f;
@@ -209,12 +219,25 @@
       try { rr = RB.match({ name: item.name, feature: item.feature, unit: item.unit }, profKey); } catch (e) { rr = null; }
       if (rr && rr.base > 0) {
         var ff = featureFactor(item.feature);
+        // 内核给的是「元/清单单位」的安装费估算，但定额基价库里的基价是「元/定额单位」
+        // （7-11 水喷头 315 元/10个）。单子目命中时按 quota_meta 原始单位换算出定额量与安装费，
+        // 否则 10个/100m 类定额的安装费会被放大 10~100 倍。多子目（管道 subs）自带 factor，不在此处理。
+        var rqU = rr.quotaUnit || item.unit, rqF = rr.quotaFactor || 1, rBase = rr.base;
+        if (!rr.subs && rr.quota && (typeof window !== 'undefined') && window.BID_QUOTA_META) {
+          var _mm = window.BID_QUOTA_META[rr.quota];
+          var _qb = (window.BID_RULES.QUOTA_BASE || {})[rr.quota];
+          if (_mm && _mm[1] && _qb > 0) {
+            rqU = _mm[1]; rqF = 1 / unitDiv(_mm[1]);
+            var _ins = _qb * rqF;   // 元/清单单位
+            rBase = (rr.matPrice || 0) + _ins;
+          }
+        }
         return {
-          price: rr.base * ff, quota: rr.quota || 'A-补项', quotaName: rr.quotaName || item.name,
+          price: rBase * ff, quota: rr.quota || 'A-补项', quotaName: rr.quotaName || item.name,
           hit: rr.fallback ? 'fallback' : 'rule', factor: ff,
           subs: rr.subs || null, matName: rr.matName || '', matPrice: rr.matPrice || 0,
           matUnit: rr.matUnit || item.unit, matFactor: rr.matFactor || 1,
-          quotaUnit: rr.quotaUnit || item.unit, quotaFactor: rr.quotaFactor || 1,
+          quotaUnit: rqU, quotaFactor: rqF,
           ruleInfo: { cat: rr.cat, matName: rr.matName, matPrice: rr.matPrice, ins: rr.ins, note: rr.note }
         };
       }
@@ -458,7 +481,7 @@
     var mu = sum(b) / n;
     b = b.map(function (x) { return x - mu; });
     for (var z = b.length - 1; z > 0; z--) {
-      var r = Math.floor(Math.random() * (z + 1));
+      var r = Math.floor(rand() * (z + 1));
       var tmp = b[z]; b[z] = b[r]; b[r] = tmp;
     }
     return b;
@@ -724,7 +747,7 @@
       var fresh = cand.filter(function (c) { return !used[r.code + '>' + c]; });
       if (fresh.length) pool = fresh;
     }
-    var pick = pool[Math.floor(Math.random() * pool.length)];
+    var pick = pool[Math.floor(rand() * pool.length)];
     var q = P.quota[pick];
     r.from = r.code; r.code = pick; r.name = q.n; r.unit = q.u;
     r.install = r2(q.b * r.qty); r.cal = true; r.swapped = true;
@@ -762,13 +785,13 @@
             : (opt.allowCross === false ? [] : cd.loose);
           if (!cand.length) return;
           pending.push({ r: r, cand: cand, strict: cd.strict.length > 0 });
-          if (Math.random() > cfg.swap) return;
+          if (rand() > cfg.swap) return;
           applySwap(r, cand, cd.strict.length > 0, stat, opt.usedSwap);
         });
         /* 兜底：这一项有可换对象却一条没换（随机未命中），强制换一条，
            否则会出现「整份陪标定额组合与主标完全一致」的废标风险 */
         if (stat.swapped === 0 && pending.length) {
-          var one = pending[Math.floor(Math.random() * pending.length)];
+          var one = pending[Math.floor(rand() * pending.length)];
           applySwap(one.r, one.cand, one.strict, stat, opt.usedSwap);
         }
       }
@@ -776,10 +799,10 @@
       // ② 附加子目取舍（水冲洗/消毒冲洗 是否单列）
       if (cfg.sub > 0) {
         var flushes = rows.filter(function (r) { return r.kind === 'flush'; });
-        if (flushes.length && Math.random() < cfg.sub) {
+        if (flushes.length && rand() < cfg.sub) {
           rows = rows.filter(function (r) { return r.kind !== 'flush'; });
           stat.removed += flushes.length;
-        } else if (!flushes.length && P && P.quota && Math.random() < cfg.sub * 0.5) {
+        } else if (!flushes.length && P && P.quota && rand() < cfg.sub * 0.5) {
           var main = rows.filter(function (r) { return r.kind === 'pipe'; })[0];
           var dn = main ? (P.quota[main.code] || {}).dn : null;
           if (dn) {
@@ -788,7 +811,7 @@
               return q.k === 'flush' && q.b > 0 && q.dn >= dn * 0.75 && q.dn <= dn * 1.33;
             });
             if (cands.length) {
-              var c0 = cands[Math.floor(Math.random() * cands.length)];
+              var c0 = cands[Math.floor(rand() * cands.length)];
               var q0 = P.quota[c0];
               var qty0 = r4(it.qty * 0.01);
               rows.push({ code: c0, name: q0.n, kind: 'flush', unit: q0.u, qty: qty0,
@@ -919,6 +942,11 @@
     }
     var kEst = baseSum > 0 ? target / baseSum : 0;
 
+    // 固定随机种子：同输入 → 同报价（可复算、导出可对账）
+    resetSeed(profKey + '|' + r2(target) + '|' + n + '|' + items.map(function (it) {
+      return it.code + '/' + it.name + '/' + it.unit + '/' + it.qty + '/' + it.basePrice;
+    }).join(';'));
+
     var bid = buildBid(items, target, opts);
     var pals = null, check = null;
     // 约束收敛失败时整体重采，最多 5 轮；正常 1 轮即通过
@@ -976,7 +1004,9 @@
   }
 
   var API = {
-    VERSION: '1.0.0',
+    VERSION: '1.0.1',
+    resetSeed: resetSeed,
+    rand: rand,
     r2: r2, r4: r4,
     extractSpec: extractSpec,
     pickPrice: pickPrice,
