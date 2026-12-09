@@ -323,6 +323,9 @@
       it.quotaUnit = p.quotaUnit || it.unit;
       it.quotaFactor = p.quotaFactor || 1;
       it.ruleInfo = p.ruleInfo || null;
+      it.qdCode = p.qdCode || '';
+      it.qdName = p.qdName || '';
+      it.conf = p.conf || 0;
       it.subRows = quotaRowsOf(it);
       var insSum = 0;
       for (var si = 0; si < it.subRows.length; si++) insSum += it.subRows[si].install;
