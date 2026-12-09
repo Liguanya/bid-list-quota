@@ -587,3 +587,7 @@ select.inline { width: auto; min-width: 280px; padding: 7px 10px; }
 .boot-splash i { font-style: normal; font-size: 12.5px; color: var(--ink-3); }
 .boot-splash .bs-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid #d8e6e8; border-top-color: var(--teal-600, #0d9488); animation: bsSpin .8s linear infinite; }
 @keyframes bsSpin { to { transform: rotate(360deg); } }
+
+/* 陪标板块紧跟主标参数区，加一条分隔线与上间距，避免「② 陪标项目参数」贴在上方开关说明下 */
+#secPal { margin-top: 24px; padding-top: 20px; border-top: 1px dashed var(--line); }
+#secPal[hidden] { display: none !important; }
