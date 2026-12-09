@@ -156,8 +156,16 @@
     document.head.appendChild(s);
   }
 
+  // 定额单位前缀 → 换算除数（10m³→10、100m²→100、其余→1）
+  function unitDiv(u) {
+    var t = String(u || '').trim().replace(/³/g, '3').replace(/²/g, '2');
+    var m = t.match(/^(10|100)/);
+    return m ? Number(m[1]) : 1;
+  }
+
   function qBaseToUnit(base, qUnit, lUnit) {
-    var q = String(qUnit || '').trim(), l = String(lUnit || '').trim();
+    var q = String(qUnit || '').trim().replace(/³/g, '3').replace(/²/g, '2'),
+        l = String(lUnit || '').trim().replace(/³/g, '3').replace(/²/g, '2');
     if (!base || base <= 0) return 0;
     if (q === l) return base;
     var m = q.match(/^(10|100)/);
@@ -174,16 +182,20 @@
     var w = (typeof window !== 'undefined') ? window : null;
     if (!w || !w.QDFILL || !w.BID_QUOTA_META) return null;
     var r = null;
-    try { r = w.QDFILL.find(item.name, profKey, item.unit, 1, 1); } catch (e) { r = null; }
+    var nm = item.name || '';
+    if (item.feature) nm += ' ' + item.feature;
+    try { r = w.QDFILL.find(nm, profKey, item.unit, 1, 1); } catch (e) { r = null; }
     if (!r || !r.length) return null;
     var t = r[0], q = (t['定额'] || [])[0];
     if (!q || !q['编码']) return null;
-    var price = qBaseToUnit(q['基价'], q['单位'], item.unit);
+    // 定额单位以 quota_meta 原始值为准（含 10m³ / 100m² 前缀），qdfill 返回的单位已归一，直接用会漏除 10/100
+    var mu = (w.BID_QUOTA_META && w.BID_QUOTA_META[q['编码']]) ? w.BID_QUOTA_META[q['编码']][1] : q['单位'];
+    var price = qBaseToUnit(q['基价'], mu, item.unit);
     if (!price || price <= 0) return null;
     return {
       price: price, quota: q['编码'], quotaName: q['名称'], hit: 'qdfill', factor: 1,
       qdCode: t['清单编码'], qdName: t['清单名称'], conf: t['置信'],
-      quotaUnit: q['单位'] || item.unit, quotaFactor: 1, qBase: q['基价'],
+      quotaUnit: mu || item.unit, quotaFactor: 1 / unitDiv(mu), qBase: q['基价'],
       ruleInfo: { cat: '查漏补缺', matName: '', matPrice: 0, ins: 0, note: '按名称相似度匹配清单/定额' }
     };
   }

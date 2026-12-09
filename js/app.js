@@ -117,6 +117,24 @@
     var btn = $('btnRun');
     btn.disabled = true; btn.textContent = '正在智能组价…';
 
+    // 定额名称表 1.3MB 异步预取，未就绪时 qdfill 会整体失效 → 首次点击先等它就绪（最多 6 秒）
+    if (!window.BID_QUOTA_META && !run._waiting) {
+      run._waiting = true;
+      btn.textContent = '正在加载定额库…';
+      var done = false;
+      A.ensureQuotaMeta(function () {
+        if (done) return; done = true; run._waiting = false;
+        btn.disabled = false; btn.textContent = '解析并智能组价';
+        run();
+      });
+      setTimeout(function () {
+        if (done) return; done = true; run._waiting = false;
+        btn.disabled = false; btn.textContent = '解析并智能组价';
+        run();
+      }, 6000);
+      return;
+    }
+
     setTimeout(function () {
       try {
         var res = A.generate(rows, state.prof, { target: target, maxFloat: maxFloat, count: count });
