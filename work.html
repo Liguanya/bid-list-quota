@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="build" content="20261209g">
+<title>AI 投标赋能平台 · 专业工作台</title>
+<link rel="stylesheet" href="css/style.css?v=20261209g">
+<script>
+/* 构建自愈：index.html 自身会被浏览器/CDN 缓存 10 分钟，导致「服务器已更新但页面还是旧脚本」。
+   启动时用带时间戳的请求取 version.txt，与本地 BUILD 不一致就带 ?v= 重载一次（每版只重载一次，避免循环）。 */
+(function () {
+  var BUILD = '20261209g';
+  try {
+    if (location.protocol === 'file:') return;                    // 本地 file:// 调试不做自愈
+    if (sessionStorage.getItem('bid_build') === BUILD) return;     // 本版已重载过
+    var x = new XMLHttpRequest();
+    x.open('GET', 'version.txt?t=' + Date.now(), true);
+    x.onload = function () {
+      if (x.status !== 200) return;
+      var v = String(x.responseText || '').trim().split(/\s+/)[0];
+      if (!v || v === BUILD) return;
+      var qv = (location.search.match(/[?&]v=([^&]+)/) || [])[1];
+      if (qv && qv === v) return;            // 已带该版本参数仍拿到旧 HTML，说明 CDN 未刷新，停止重载避免死循环
+      sessionStorage.setItem('bid_build', v);
+      // 保留门户传入的 mode / prof 参数，否则带 ?v= 重载会把专业与板块锁定丢掉
+      var sp = new URLSearchParams(location.search || '');
+      sp.set('v', v);
+      location.replace(location.pathname + '?' + sp.toString() + (location.hash || ''));
+    };
+    x.send();
+  } catch (e) { /* 忽略：自愈失败不影响正常使用 */ }
+})();
+</script>
+</head>
+<body>
+
+<!-- ============ 登录页 ============ -->
+<div class="login-wrap" id="loginPage">
+  <div class="login-card">
+    <div class="login-logo">投</div>
+    <h1 class="login-title">AI 投标赋能平台</h1>
+    <p class="login-sub">主标文件智能组价 · 陪标文件智能生成 · 广联达 / 建经双格式</p>
+    <p class="login-back"><a href="index.html" target="_top">← 返回平台门户</a></p>
+
+    <form class="login-form" id="loginForm" autocomplete="on">
+      <label class="lg-field">
+        <span>账号</span>
+        <input type="text" id="loginUser" placeholder="请输入账号" autocomplete="username" required>
+      </label>
+      <label class="lg-field">
+        <span>密码</span>
+        <input type="password" id="loginPass" placeholder="请输入密码" autocomplete="current-password" required>
+      </label>
+      <div class="login-err" id="loginErr"></div>
+      <button type="submit" class="btn primary lg-btn">登录系统</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============ 主界面 ============ -->
+<div class="main-wrap" id="mainPage" hidden>
+
+<header class="topbar">
+  <div class="brand">
+    <a class="back-portal" href="index.html" target="_top" title="返回平台门户">← 返回平台</a>
+    <div class="logo">投</div>
+    <div class="brand-text">
+      <h1 id="pageTitle">AI 投标赋能平台</h1>
+      <p id="pageSub">主标文件智能组价 · 陪标文件智能生成 · 广联达 / 建经双格式</p>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span class="user-chip" id="curUser">管理员</span>
+    <button class="btn ghost sm" id="btnLogout" type="button">退出</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs"></nav>
+<div class="prof-lock" id="profLock" hidden></div>
+
+<main>
+  <!-- ============ 输入区 ============ -->
+  <section class="panel" id="panelInput">
+    <div class="mode-switch" id="modeSwitch">
+      <button type="button" class="mode-btn active" data-mode="bid">
+        <b>模块一 · 主标文件智能组价</b>
+        <i>上传清单 → 按关键词套定额与主材价 → 导出广联达 / 建经组价表</i>
+      </button>
+      <button type="button" class="mode-btn" data-mode="pal">
+        <b>模块二 · 陪标文件智能生成</b>
+        <i>按主标报价 + 指定各份总价 → 随机换定额 → 避免定额雷同被 AI 询标</i>
+      </button>
+    </div>
+
+    <!-- ---- 模块一：主标 ---- -->
+    <div id="secBid">
+      <div class="panel-head">
+        <h2>① 主标项目参数</h2>
+        <span class="hint" id="profHint">选择上方专业后录入参数</span>
+      </div>
+      <div class="grid3">
+        <label class="field">
+          <span class="label">该专业总造价（元）<i>*</i></span>
+          <input type="number" id="inpTarget" placeholder="如 12500000" step="0.01" min="0">
+          <span class="tip">取自项目控制价，本专业部分；口径＝分部分项合计（不含取费）</span>
+        </label>
+        <label class="field">
+          <span class="label">价格浮动比例上限（%）</span>
+          <input type="number" id="inpFloat" placeholder="如 5" step="0.1" min="0.1" max="30" value="5">
+          <span class="tip">陪标文件总价相对基准的上下浮动区间</span>
+        </label>
+        <label class="field">
+          <span class="label">陪标文件数量</span>
+          <input type="number" id="inpCount" placeholder="1-50" step="1" min="1" max="50" value="10">
+          <span class="tip">1–50 份，另有 1 份主标文件</span>
+        </label>
+      </div>
+
+      <label class="chk-row">
+        <input type="checkbox" id="chkDb" checked>
+        <span>价格数据库联动</span>
+        <i>勾选后：主材 / 设备费若在「价格数据库」里命中同品牌同规格条目，直接采用库内单价，并在主材费列标「库」；未命中仍按信息价 → 市场价取价。库内暂无数据时本开关不产生任何影响。</i>
+      </label>
+    </div>
+
+    <!-- ---- 模块二：陪标 ---- -->
+    <div id="secPal" hidden>
+      <div class="panel-head">
+        <h2>① 陪标项目参数</h2>
+        <span class="hint" id="palHint">先在上方完成主标组价，再生成陪标文件</span>
+      </div>
+
+      <div class="notice-pal">
+        <b>口径提醒：</b>这里输入的总造价＝<b>分部分项合计总价</b>，<b>不含取费</b>，<b>不是综合合价</b>。
+        网站按下式精确配平：<code>总价 = Σ(清单工程量 × 单价)</code>，<code>单价 = Σ定额安装费 + 主材设备费</code>。
+      </div>
+
+      <div class="grid4">
+        <label class="field">
+          <span class="label">陪标基准总造价（元）<i>*</i></span>
+          <input type="number" id="palBase" placeholder="默认取主标总价" step="0.01" min="0">
+          <span class="tip">各份陪标在此基准上按浮动比例铺开，均值＝基准</span>
+        </label>
+        <label class="field">
+          <span class="label">浮动比例上限（%）<i>*</i></span>
+          <input type="number" id="palFloat" placeholder="如 3" step="0.1" min="0.1" max="30" value="3">
+          <span class="tip">各份总价落在 ±该比例区间内</span>
+        </label>
+        <label class="field">
+          <span class="label">生成份数<i>*</i></span>
+          <input type="number" id="palCount" placeholder="1-50" step="1" min="1" max="50" value="5">
+          <span class="tip">1–50 份</span>
+        </label>
+        <label class="field">
+          <span class="label">定额差异化强度<i>*</i></span>
+          <select id="palStrength">
+            <option value="conservative">保守 · 不换定额，仅人工调差 ±3% + 主材 ±5%</option>
+            <option value="standard" selected>标准 · 同材质同管径合规换定额 + 子目取舍（推荐）</option>
+            <option value="aggressive">激进 · 追加相邻管径档漂移 + 更大比例取舍（风险高）</option>
+          </select>
+          <span class="tip">换定额只用「基价已知」的候选，保证总价可精确复现</span>
+        </label>
+      </div>
+
+      <div class="pal-def">
+        <div class="pal-def-head">
+          <span class="label">各份总造价的定义方式</span>
+          <select id="palMode" class="inline">
+            <option value="auto" selected>按基准 + 浮动比例自动铺开</option>
+            <option value="manual">逐份手工指定总价</option>
+          </select>
+        </div>
+        <div id="palManualBox" hidden>
+          <textarea id="palManualText" spellcheck="false" placeholder="一行一个总价（元），行数即份数，例如：
+6050000
+5980000
+6120000
+5900000"></textarea>
+          <span class="hint">逐份精确指定，不再按浮动比例计算；每份都会精确配平到你填的数字。</span>
+        </div>
+      </div>
+
+      <label class="chk-row">
+        <input type="checkbox" id="palCross" checked>
+        <span>同章节（室内 / 室外）没有候选时，允许跨册替换</span>
+        <i>关闭后更保守：宁可不换定额，也不跨章节套错。当前基价只覆盖 18 个编码，关闭后本专业可能无定额可换。</i>
+      </label>
+    </div>
+
+    <div class="panel-head" style="margin-top:22px">
+      <h2>② 工程量清单</h2>
+      <span class="hint">主标 / 陪标共用同一份清单；上传 Excel 自动解析，或从 Excel 选中 A–F 六列复制粘贴</span>
+    </div>
+
+    <div class="upload" id="uploadZone">
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden>
+      <div class="up-ic">＋</div>
+      <div class="up-text">
+        <p class="up-title">点击上传工程量清单 Excel，或把文件拖到这里</p>
+        <p class="up-sub">支持 .xlsx / .xls / .csv ｜ 列序：<b>A 序号</b> · <b>B 清单编码</b> · <b>C 项目名称</b> · <b>D 项目特征</b> · <b>E 计量单位</b> · <b>F 工程量</b>（编码与项目特征原样照抄；源表 G 列及以后的单价、合价不参与计算；表头、分部标题、合计行、空行会自动跳过）</p>
+      </div>
+      <div class="up-file hidden" id="fileChip">
+        <span id="fileName">—</span>
+        <button type="button" id="fileClear" title="移除文件">×</button>
+      </div>
+    </div>
+
+    <textarea id="inpRows" spellcheck="false"
+      placeholder="或手动粘贴（Tab 分隔 6 列，从 Excel 选中区域 Ctrl+C 后粘贴到这里）：
+1	031001001001	铸铁排水管	材质：机制铸铁 连接方式：卡箍连接 DN100		m	326.5
+2	031001001001	镀锌钢管	材质：热镀锌 螺纹连接 DN50		m	188
+3	031003001001	洗脸盆	材质：陶瓷 台下盆 含配件	组	24"></textarea>
+
+    <div class="actions">
+      <button class="btn primary" id="btnRun">解析并智能组价</button>
+      <button class="btn ghost" id="btnDemo">载入示例清单</button>
+      <button class="btn ghost" id="btnQbase" type="button">定额基价库</button>
+      <button class="btn ghost" id="btnClear">清空</button>
+      <span class="parse-info" id="parseInfo"></span>
+    </div>
+  </section>
+
+  <!-- ============ 结果区 ============ -->
+  <section class="panel hidden" id="panelResult">
+    <div class="panel-head">
+      <h2 id="resultTitle">③ 主标组价结果</h2>
+      <span class="hint" id="resultHint"></span>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="warn hidden" id="warnBox"></div>
+
+    <!-- 陪标一览 -->
+    <div id="palWrap" class="hidden">
+      <div class="notice-pal sm">
+        <b>陪标总价口径：</b>分部分项合计（不含取费，不是综合合价）。每份的定额组合、人工调差、主材价均与主标不同。
+      </div>
+      <div class="table-wrap">
+        <table id="palTbl">
+          <thead>
+            <tr>
+              <th class="w-s">序号</th>
+              <th class="w-p">目标总价(元)</th>
+              <th class="w-p">实际总价(元)</th>
+              <th class="w-p">偏差(元)</th>
+              <th class="w-s">换定额</th>
+              <th class="w-s">跨册替换</th>
+              <th class="w-s">子目增减</th>
+              <th class="w-p">人工调差</th>
+              <th class="w-s">查看</th>
+            </tr>
+          </thead>
+          <tbody id="palBody"></tbody>
+        </table>
+      </div>
+      <div class="pal-tip">点「查看」在下方查看该份陪标的清单明细（含替换后的定额编码与名称）。</div>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="btnBid">导出主标 Excel（广联达 + 建经）</button>
+      <button class="btn teal" id="btnPals">导出陪标 Excel（广联达 + 建经）</button>
+      <button class="btn dark" id="btnCheck">导出全部投标文件校对表格</button>
+    </div>
+
+    <div class="table-wrap">
+      <table id="tbl">
+        <thead>
+          <tr>
+            <th class="w-s">序号</th>
+            <th class="w-c">清单编码</th>
+            <th class="w-n">项目名称</th>
+            <th class="w-qc">定额编码</th>
+            <th class="w-qn">定额名称</th>
+            <th class="w-ins">定额安装费</th>
+            <th class="w-f">项目特征</th>
+            <th class="w-u">单位</th>
+            <th class="w-q">工程量</th>
+            <th class="w-p">主材/设备费</th>
+            <th class="w-p">单价</th>
+            <th class="w-a">合价</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- ============ 定额基价库 ============ -->
+<div class="modal hidden" id="qbModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>定额基价库 · 天津2020《安装工程预算基价》</h3>
+      <button type="button" class="modal-x" id="qbClose" title="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="qb-stat" id="qbStat">—</p>
+      <p class="qb-tip">
+        每行一条定额，只要该行能识别出「定额编码」和一个正数，就取该正数作为基价（元/定额单位）。<br>
+        支持 Tab / 逗号 / 空格分隔，可直接粘贴广联达「定额查询」界面整行复制的内容。
+      </p>
+      <textarea id="qbText" spellcheck="false" placeholder="8-210	273.37&#10;7-74	自动喷水灭火系统管网水冲洗 公称直径150mm以内	100m	1350.83&#10;8-11	室外管道 镀锌钢管（螺纹连接） 公称直径150mm以内	10m	343.34"></textarea>
+      <div class="qb-row">
+        <input type="file" id="qbFile" accept=".xlsx,.xls,.csv" hidden>
+        <button class="btn ghost sm" id="qbFileBtn" type="button">从 Excel / CSV 读取</button>
+        <span class="hint" id="qbFileInfo"></span>
+      </div>
+      <div class="qb-msg" id="qbMsg"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="qbClear" type="button">清空本地补充</button>
+      <button class="btn ghost" id="qbCancel" type="button">关闭</button>
+      <button class="btn primary" id="qbApply" type="button">导入并合并</button>
+    </div>
+  </div>
+</div>
+
+<footer class="foot">
+  <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v2.0 · 构建 20261209g</span></span>
+  <span>价格参考：天津市 2026 年造价信息价及市场价 · 单价 = 主材/设备费 + Σ定额安装费 · 合价 = 工程量 × 单价 · 总价口径＝分部分项合计（不含取费）</span>
+</footer>
+
+</div>
+
+<script src="js/xlsx.full.min.js?v=20261209g"></script>
+<script src="js/data.js?v=20261209g"></script>
+<script src="js/rules.js?v=20261209g"></script>
+<script src="js/quota_pool.js?v=20261209g"></script>
+<script src="js/qbase.js?v=20261209g"></script>
+<script src="js/qd_lib.js?v=20261209g"></script>
+<script src="js/qdfill.js?v=20261209g"></script>
+<script src="price-db/js/db.js?v=20261209g"></script>
+<script src="js/algo.js?v=20261209g"></script>
+<script src="js/export.js?v=20261209g"></script>
+<script src="js/importer.js?v=20261209g"></script>
+<script src="js/auth.js?v=20261209g"></script>
+<script src="js/app.js?v=20261209g"></script>
+</body>
+</html>

@@ -210,6 +210,24 @@
     };
   }
 
+  /* ---------------- 价格数据库联动 ----------------
+     企业询价库（price-db/js/db.js → window.PriceDB，localStorage key = priceDB.v1）
+     命中时用库内品牌单价替换主材 / 设备费；未命中、单价非法或置信不足则保持原取价逻辑。
+     关闭方式：页面取消勾选「价格数据库联动」→ window.BID_DB_ON = false。 */
+  function dbPriceOf(matName) {
+    if (typeof window === 'undefined' || !window.PriceDB) return null;
+    if (window.BID_DB_ON === false) return null;
+    var q = String(matName || '').trim();
+    if (!q) return null;
+    var hit = null;
+    try { hit = window.PriceDB.lookup(q); } catch (e) { return null; }
+    if (!hit || !hit.item) return null;
+    var p = Number(hit.item.price);
+    if (!isFinite(p) || p <= 0) return null;
+    if ((hit.score || 0) < 60) return null;
+    return { price: p, brand: hit.item.brand || '', name: hit.item.name || q, score: hit.score };
+  }
+
   /* ---------------- 单项基准价 ---------------- */
   function priceItem(item, prof, profKey) {
     // ① 定额匹配内核（原版照抄概预算站：名称识别 → 类别 DEF → 定额子目 → 主材价）
@@ -232,10 +250,16 @@
             rBase = (rr.matPrice || 0) + _ins;
           }
         }
+        // 价格数据库联动：命中企业询价库 → 主材 / 设备费改用库内品牌单价（安装费不动）
+        var dbm = dbPriceOf(rr.matName);
+        if (dbm) rBase = rBase - (rr.matPrice || 0) + dbm.price;
         return {
           price: rBase * ff, quota: rr.quota || 'A-补项', quotaName: rr.quotaName || item.name,
           hit: rr.fallback ? 'fallback' : 'rule', factor: ff,
-          subs: rr.subs || null, matName: rr.matName || '', matPrice: rr.matPrice || 0,
+          subs: rr.subs || null,
+          matName: dbm ? dbm.name : (rr.matName || ''),
+          matPrice: dbm ? dbm.price : (rr.matPrice || 0),
+          matBrand: dbm ? dbm.brand : '', matFromDb: !!dbm,
           matUnit: rr.matUnit || item.unit, matFactor: rr.matFactor || 1,
           quotaUnit: rqU, quotaFactor: rqF,
           ruleInfo: { cat: rr.cat, matName: rr.matName, matPrice: rr.matPrice, ins: rr.ins, note: rr.note }
@@ -353,6 +377,8 @@
       it.subs = p.subs || null;
       it.matName = p.matName || '';
       it.matPrice = p.matPrice || 0;
+      it.matBrand = p.matBrand || '';
+      it.matFromDb = !!p.matFromDb;
       it.matUnit = p.matUnit || it.unit;
       it.matFactor = p.matFactor || 1;
       it.quotaUnit = p.quotaUnit || it.unit;
@@ -1012,6 +1038,7 @@
     pickPrice: pickPrice,
     matchRule: matchRule,
     qdfillMatch: qdfillMatch,
+    dbPriceOf: dbPriceOf,
     ensureQuotaMeta: ensureQuotaMeta,
     priceItem: priceItem,
     parseRows: parseRows,

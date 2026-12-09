@@ -218,11 +218,15 @@
       subs.push({ code: main, name: mainName, kind: 'pipe', unit: '10m', factor: 0.1 });
       var fid = '8-' + (220 + gi);
       var fidName = '室内管道 钢管沟槽连接管件 公称直径' + gdns[gi] + 'mm以内';
+      // 沟槽管道按「弯头 / 三通 / 卡箍」三类管件各计一次（同一定额 8-22x，10个/单位），
+      // 三项名称分别落到具体件名，避免输出端三行完全相同、无法对账
+      var FIT3 = ['弯头', '三通', '卡箍'];
       for (var k = 0; k < 3; k++) {
         extra.push(fid);
-        subs.push({ code: fid, name: fidName, kind: 'fitting', unit: '10个', factor: 0, dn: gdns[gi] });
+        subs.push({ code: fid, name: '室内管道 钢管沟槽连接管件 ' + FIT3[k] + ' 公称直径' + gdns[gi] + 'mm以内',
+          kind: 'fitting', part: FIT3[k], unit: '10个', factor: 0, dn: gdns[gi] });
       }
-      extraName.push(fidName + ' ×3');
+      extraName.push(fidName + '（弯头 / 三通 / 卡箍 各一）');
       if (hydrant) {
         var hdns = [50, 80, 100, 150, 200], hi = nearIdx(hdns, d);
         var fh = '8-' + (490 + hi), fhName = '管道消毒冲洗 公称直径' + hdns[hi] + 'mm以内';

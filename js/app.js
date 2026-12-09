@@ -20,6 +20,28 @@
 
   var $ = function (id) { return document.getElementById(id); };
 
+  /* ---------------- 门户入口参数 ----------------
+     门户卡片以 work.html?mode=bid|pal&prof=water 打开本页：
+     prof 存在 → 锁定专业（隐藏专业 tab，顶部显示专业名）
+     mode 存在 → 锁定板块（隐藏模块切换，直接进入主标或陪标流程） */
+  var QS = (function () {
+    var o = {};
+    String((typeof location !== 'undefined' && location.search) || '').replace(/^\?/, '').split('&')
+      .forEach(function (kv) {
+        if (!kv) return;
+        var i = kv.indexOf('=');
+        var k = decodeURIComponent(i < 0 ? kv : kv.slice(0, i));
+        var v = i < 0 ? '' : decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' '));
+        o[k] = v;
+      });
+    return o;
+  })();
+  var LOCK = {
+    prof: (QS.prof && D.PROFS[QS.prof]) ? QS.prof : '',
+    mode: (QS.mode === 'pal' || QS.mode === 'bid') ? QS.mode : ''
+  };
+  var MODE_NAME = { bid: '主标文件智能组价', pal: '陪标文件智能生成' };
+
   /* ---------------- 数字格式 ---------------- */
   function fmt(n, d) {
     if (n == null || !isFinite(n)) return '—';
@@ -37,6 +59,19 @@
   function renderTabs() {
     var box = $('tabs');
     box.innerHTML = '';
+    if (LOCK.prof) {           // 门户锁定专业：不再给切换入口，避免串专业
+      box.hidden = true;
+      var lp = D.PROFS[LOCK.prof];
+      lp.__key = LOCK.prof;
+      var chip = $('profLock');
+      if (chip) {
+        chip.hidden = false;
+        chip.innerHTML = '<span class="ic">' + lp.icon + '</span><b>' + lp.label + '</b>' +
+          '<i>' + (MODE_NAME[state.mode] || '') + '</i>';
+      }
+      $('profHint').textContent = hintOf(lp);
+      return;
+    }
     D.ORDER.forEach(function (key) {
       var p = D.PROFS[key];
       var el = document.createElement('button');
@@ -105,34 +140,46 @@
   function run() {
     var _pr0 = $('panelResult');
     if (_pr0) _pr0.setAttribute('data-ready', '0');
-    if (state.mode === 'pal') { runPal(); return; }
+    // 陪标板块（含门户锁定进入的陪标页）：主标已完成则直接生成陪标；
+    // 未完成则先自动跑一遍主标，再接着生成陪标，避免「必须先回主标板块」的死循环
+    if (state.mode === 'pal') {
+      if (state.res) { runPal(); return; }
+      computeBid(function (ok) { if (ok) runPal(); });
+      return;
+    }
+    computeBid(null);
+  }
+
+  /* 主标组价（供主标板块与陪标板块复用） */
+  function computeBid(done) {
     var target = parseFloat($('inpTarget').value);
     var raw = $('inpRows').value;
 
-    if (!raw.trim()) { alert('请先上传清单 Excel，或粘贴 A–F 六列清单数据'); return; }
-    if (!isFinite(target) || target <= 0) { alert('请输入有效的该专业总造价'); $('inpTarget').focus(); return; }
-    var maxFloat = 5, count = 1;   // 主标只需 1 份，陪标在模块二单独生成
+    if (!raw.trim()) { alert('请先上传清单 Excel，或粘贴 A–F 六列清单数据'); if (done) done(false); return; }
+    if (!isFinite(target) || target <= 0) { alert('请输入有效的该专业总造价'); $('inpTarget').focus(); if (done) done(false); return; }
+    var maxFloat = 5, count = 1;   // 主标只需 1 份，陪标在陪标板块单独生成
 
     var rows = parsePaste(raw);
-    if (!rows.length) { alert('未识别到有效数据行，请检查粘贴内容是否为 Tab 分隔的 6 列'); return; }
+    if (!rows.length) { alert('未识别到有效数据行，请检查粘贴内容是否为 Tab 分隔的 6 列'); if (done) done(false); return; }
 
     var btn = $('btnRun');
     btn.disabled = true; btn.textContent = '正在智能组价…';
+    var runLabel = state.mode === 'pal' ? '生成陪标文件' : '解析并智能组价';
 
     // 定额名称表 1.3MB 异步预取，未就绪时 qdfill 会整体失效 → 首次点击先等它就绪（最多 6 秒）
-    if (!window.BID_QUOTA_META && !run._waiting) {
-      run._waiting = true;
+    if (!window.BID_QUOTA_META && !computeBid._waiting) {
+      computeBid._waiting = true;
       btn.textContent = '正在加载定额库…';
-      var done = false;
+      var waited = false;
       A.ensureQuotaMeta(function () {
-        if (done) return; done = true; run._waiting = false;
-        btn.disabled = false; btn.textContent = '解析并智能组价';
-        run();
+        if (waited) return; waited = true; computeBid._waiting = false;
+        btn.disabled = false; btn.textContent = runLabel;
+        computeBid(done);
       });
       setTimeout(function () {
-        if (done) return; done = true; run._waiting = false;
-        btn.disabled = false; btn.textContent = '解析并智能组价';
-        run();
+        if (waited) return; waited = true; computeBid._waiting = false;
+        btn.disabled = false; btn.textContent = runLabel;
+        computeBid(done);
       }, 6000);
       return;
     }
@@ -145,11 +192,13 @@
         renderResult(res);
         $('panelResult').classList.remove('hidden');
         $('panelResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (done) done(true);
       } catch (e) {
         alert('组价失败：' + e.message);
         console.error(e);
+        if (done) done(false);
       } finally {
-        btn.disabled = false; btn.textContent = '解析并智能组价';
+        btn.disabled = false; btn.textContent = runLabel;
       }
     }, 30);
   }
@@ -322,9 +371,14 @@
     document.querySelectorAll('.mode-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-mode') === m);
     });
-    $('secBid').hidden = m !== 'bid';
+    // 陪标板块也要显示主标参数：陪标以主标为基准，门户进入陪标页时同样需要先录总价
+    var showBid = (m === 'bid') || (LOCK.mode === 'pal');
+    $('secBid').hidden = !showBid;
     $('secPal').hidden = m !== 'pal';
-    $('btnRun').textContent = m === 'bid' ? '解析并智能组价' : '生成陪标文件';
+    var bidHead = document.querySelector('#secBid .panel-head h2');
+    if (bidHead) bidHead.textContent = (m === 'pal') ? '① 主标基准参数（陪标基准来源）' : '① 主标项目参数';
+    $('btnRun').textContent = m === 'bid' ? '解析并智能组价'
+      : (state.res ? '生成陪标文件' : '生成陪标文件（先自动完成主标）');
     if (m === 'pal') {
       var pr = state.palRes;
       $('palHint').textContent = state.res
@@ -425,6 +479,9 @@
     if (s.chapter) hitParts.push('章节 ' + s.chapter);
     if (s.kw) hitParts.push('关键词 ' + s.kw);
     if (s.qdfill) hitParts.push('查漏补缺 ' + s.qdfill);
+    var dbCnt = 0;
+    res.items.forEach(function (it) { if (it.matFromDb) dbCnt++; });
+    if (dbCnt) hitParts.push('数据库价 ' + dbCnt);
     $('resultHint').textContent =
       res.prof.label + ' · ' + res.items.length + ' 项清单 · 总体系数 ' + res.bid.k.toFixed(4) +
       ' · 基准总价 ' + fmt(res.bid.baseTotal) + ' 元' +
@@ -464,7 +521,9 @@
             '<td class="ellip" rowspan="' + subs.length + '" title="' + esc(it.feature) + '">' + esc(it.feature || '—') + '</td>' +
             '<td rowspan="' + subs.length + '">' + esc(it.unit) + '</td>' +
             '<td class="num" rowspan="' + subs.length + '">' + fmt(it.qty, 4) + '</td>' +
-            '<td class="num" rowspan="' + subs.length + '">' + (it.matPrice > 0 ? fmt(it.matPrice) : '—') + '</td>' +
+            '<td class="num" rowspan="' + subs.length + '">' + (it.matPrice > 0 ? fmt(it.matPrice) : '—') +
+              (it.matFromDb ? ' <span class="tag db" title="价格数据库：' + esc(it.matBrand || '') + ' ' +
+                esc(it.matName || '') + '">库</span>' : '') + '</td>' +
             '<td class="num strong" rowspan="' + subs.length + '" title="' + price.toFixed(4) + ' 元/' + esc(it.unit) + '">' + fmt(price, 4) + '</td>' +
             '<td class="num strong" rowspan="' + subs.length + '">' + fmt(amt) + '</td>';
         }
@@ -651,7 +710,7 @@
     var meta = document.querySelector('meta[name="build"]');
     var tag = (meta && meta.getAttribute('content')) ||
       (typeof BUILD !== 'undefined' ? BUILD : '');
-    el.textContent = 'v1.2 · 构建 ' + tag + ' · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
+    el.textContent = 'v2.0 · 构建 ' + tag + ' · 导入器 ' + ((IMP && IMP.VERSION) || '未加载') +
       ' · 内核 ' + ((R && R.VERSION) || '未加载');
   }
 
@@ -801,6 +860,8 @@
 
   /* ---------------- 绑定 ---------------- */
   function init() {
+    if (LOCK.prof) state.prof = LOCK.prof;
+    if (LOCK.mode) state.mode = LOCK.mode;
     initQbase();
     // 预取定额名称/单位表（查漏补缺兜底用），不阻塞首屏
     try { A.ensureQuotaMeta(function () {}); } catch (e) {}
@@ -856,6 +917,33 @@
       if (n) state.imp = null;
       $('parseInfo').textContent = n ? '已识别 ' + n + ' 行' : '';
     });
+
+    // 价格数据库联动开关（默认开：库内有同名条目就用库价并标品牌）
+    var chkDb = $('chkDb');
+    window.BID_DB_ON = true;
+    if (chkDb) {
+      try { window.BID_DB_ON = chkDb.checked; } catch (e) {}
+      chkDb.addEventListener('change', function () {
+        window.BID_DB_ON = !!chkDb.checked;
+        // 主材取价口径变了，已有结果必须重算（陪标也随之作废）
+        if (state.res) { state.res = null; state.palRes = null; run(); }
+      });
+    }
+
+    // 门户锁定板块：隐藏模块切换，直接落到对应流程
+    if (LOCK.mode || LOCK.prof) {
+      var pn = D.PROFS[state.prof] || {};
+      var t1 = $('pageTitle'), t2 = $('pageSub');
+      if (t1) t1.textContent = (MODE_NAME[state.mode] || 'AI 投标赋能平台') + (pn.label ? ' · ' + pn.label : '');
+      if (t2) t2.textContent = (LOCK.mode === 'pal')
+        ? '以主标报价为基准 → 随机换定额 + 人工调差 → 总价精准落位 · 广联达 / 建经双格式'
+        : '清单照搬 → 套定额与主材价 → 反推单价使合价合计等于总造价 · 广联达 / 建经双格式';
+    }
+    if (LOCK.mode) {
+      var ms = $('modeSwitch');
+      if (ms) ms.hidden = true;
+      switchMode(LOCK.mode);
+    }
 
     // 首次进入保持空白：真实投标直接上传清单，避免示例数据混入（可点「载入示例清单」试用）
   }
