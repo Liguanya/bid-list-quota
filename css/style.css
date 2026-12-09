@@ -575,4 +575,4 @@ select.inline { width: auto; min-width: 280px; padding: 7px 10px; }
 .login-back a:hover { text-decoration: underline; }
 
 /* hidden 属性优先于 display:flex（否则 .tabs / .prof-lock 的 display 会覆盖 hidden） */
-.tabs[hidden], .prof-lock[hidden] { display: none !important; }
+.tabs[hidden], .prof-lock[hidden], .mode-switch[hidden], .back-portal[hidden] { display: none !important; }

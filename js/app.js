@@ -945,6 +945,12 @@
       switchMode(LOCK.mode);
     }
 
+    // 门户 iframe 内：外层已有「返回平台」条，二级页自身那条隐藏，避免出现两个返回入口
+    if (window.self !== window.top) {
+      var bp = document.querySelector('.back-portal');
+      if (bp) bp.hidden = true;
+    }
+
     // 首次进入保持空白：真实投标直接上传清单，避免示例数据混入（可点「载入示例清单」试用）
   }
 
