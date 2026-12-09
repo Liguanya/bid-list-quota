@@ -576,3 +576,14 @@ select.inline { width: auto; min-width: 280px; padding: 7px 10px; }
 
 /* hidden 属性优先于 display:flex（否则 .tabs / .prof-lock 的 display 会覆盖 hidden） */
 .tabs[hidden], .prof-lock[hidden], .mode-switch[hidden], .back-portal[hidden] { display: none !important; }
+
+/* 首屏加载遮罩（重库脚本下载期间盖住登录卡） */
+.boot-splash { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center;
+  background: rgba(244, 247, 248, .96); }
+.boot-splash[hidden] { display: none !important; }
+.boot-splash .bs-card { display: flex; flex-direction: column; align-items: center; gap: 10px;
+  background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 26px 34px; box-shadow: 0 12px 40px rgba(13, 61, 68, .12); }
+.boot-splash b { font-size: 15px; color: var(--ink); }
+.boot-splash i { font-style: normal; font-size: 12.5px; color: var(--ink-3); }
+.boot-splash .bs-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid #d8e6e8; border-top-color: var(--teal-600, #0d9488); animation: bsSpin .8s linear infinite; }
+@keyframes bsSpin { to { transform: rotate(360deg); } }

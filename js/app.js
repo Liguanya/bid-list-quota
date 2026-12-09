@@ -282,7 +282,7 @@
     var pr = state.palRes;
     if (!pr) return;
     var stLabel = (A.STRENGTH[pr.strength] || {}).label || '标准';
-    $('resultTitle').textContent = '③ 陪标文件生成结果（模块二）';
+    $('resultTitle').textContent = '④ 陪标文件生成结果（模块二）';
 
     var cards = [
       { k: '陪标份数', v: pr.pals.length + ' <small>份</small>' },
@@ -375,8 +375,11 @@
     var showBid = (m === 'bid') || (LOCK.mode === 'pal');
     $('secBid').hidden = !showBid;
     $('secPal').hidden = m !== 'pal';
-    var bidHead = document.querySelector('#secBid .panel-head h2');
+    // 段落编号按板块重排：主标 ①主标参数 ②清单 ③结果；陪标 ①主标基准 ②陪标参数 ③清单 ④结果
+    var bidHead = $('hBid') || document.querySelector('#secBid .panel-head h2');
     if (bidHead) bidHead.textContent = (m === 'pal') ? '① 主标基准参数（陪标基准来源）' : '① 主标项目参数';
+    var palHead = $('hPal'); if (palHead) palHead.textContent = (m === 'pal') ? '② 陪标项目参数' : '① 陪标项目参数';
+    var listHead = $('hList'); if (listHead) listHead.textContent = (m === 'pal') ? '③ 工程量清单' : '② 工程量清单';
     $('btnRun').textContent = m === 'bid' ? '解析并智能组价'
       : (state.res ? '生成陪标文件' : '生成陪标文件（先自动完成主标）');
     if (m === 'pal') {
@@ -396,7 +399,7 @@
 
   /* ---------------- 渲染结果 ---------------- */
   function renderResult(res) {
-    $('resultTitle').textContent = '③ 主标组价结果（模块一）';
+    $('resultTitle').textContent = (state.mode === 'pal' ? '④' : '③') + ' 主标组价结果（模块一）';
     $('palWrap').classList.add('hidden');
     var s = res.stats;
     var diff = A.r2(res.bidTotal - res.target);
@@ -938,6 +941,9 @@
       if (t2) t2.textContent = (LOCK.mode === 'pal')
         ? '以主标报价为基准 → 随机换定额 + 人工调差 → 总价精准落位 · 广联达 / 建经双格式'
         : '清单照搬 → 套定额与主材价 → 反推单价使合价合计等于总造价 · 广联达 / 建经双格式';
+      try {
+        document.title = (MODE_NAME[state.mode] || 'AI 投标赋能平台') + (pn.label ? ' · ' + pn.label : '') + ' · AI 投标赋能平台';
+      } catch (e) {}
     }
     if (LOCK.mode) {
       var ms = $('modeSwitch');

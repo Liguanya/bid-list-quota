@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="build" content="20261209h">
+<meta name="build" content="20261209i">
 <title>AI 投标赋能平台 · 专业工作台</title>
-<link rel="stylesheet" href="css/style.css?v=20261209h">
+<link rel="stylesheet" href="css/style.css?v=20261209i">
 <script>
 /* 构建自愈：index.html 自身会被浏览器/CDN 缓存 10 分钟，导致「服务器已更新但页面还是旧脚本」。
    启动时用带时间戳的请求取 version.txt，与本地 BUILD 不一致就带 ?v= 重载一次（每版只重载一次，避免循环）。 */
 (function () {
-  var BUILD = '20261209h';
+  var BUILD = '20261209i';
   try {
     if (location.protocol === 'file:') return;                    // 本地 file:// 调试不做自愈
     if (sessionStorage.getItem('bid_build') === BUILD) return;     // 本版已重载过
@@ -34,6 +34,30 @@
 </script>
 </head>
 <body>
+<div id="bootSplash" class="boot-splash" hidden>
+  <div class="bs-card">
+    <div class="bs-spin"></div>
+    <b>正在加载平台组件…</b>
+    <i>首次进入需下载定额库与表格组件，请稍候</i>
+  </div>
+</div>
+<script>
+  /* 已登录会话下先盖一层加载遮罩：auth.js 要等全部脚本（含 1.7MB 定额库/表格组件）加载完才执行，
+     期间登录卡会先露出来，容易被误认为需要二次登录。 */
+  (function () {
+    try {
+      if (!localStorage.getItem('bid_auth_v1')) return;
+      var s = document.getElementById('bootSplash');
+      if (!s) return;
+      s.hidden = false;
+      var t = setInterval(function () {
+        var m = document.getElementById('mainPage');
+        if (m && !m.hidden) { clearInterval(t); s.hidden = true; }
+      }, 150);
+      setTimeout(function () { clearInterval(t); s.hidden = true; }, 90000);
+    } catch (e) {}
+  })();
+</script>
 
 <!-- ============ 登录页 ============ -->
 <div class="login-wrap" id="loginPage">
@@ -96,7 +120,7 @@
     <!-- ---- 模块一：主标 ---- -->
     <div id="secBid">
       <div class="panel-head">
-        <h2>① 主标项目参数</h2>
+        <h2 id="hBid">① 主标项目参数</h2>
         <span class="hint" id="profHint">选择上方专业后录入参数</span>
       </div>
       <div class="grid3">
@@ -127,7 +151,7 @@
     <!-- ---- 模块二：陪标 ---- -->
     <div id="secPal" hidden>
       <div class="panel-head">
-        <h2>① 陪标项目参数</h2>
+        <h2 id="hPal">① 陪标项目参数</h2>
         <span class="hint" id="palHint">先在上方完成主标组价，再生成陪标文件</span>
       </div>
 
@@ -189,7 +213,7 @@
     </div>
 
     <div class="panel-head" style="margin-top:22px">
-      <h2>② 工程量清单</h2>
+      <h2 id="hList">② 工程量清单</h2>
       <span class="hint">主标 / 陪标共用同一份清单；上传 Excel 自动解析，或从 Excel 选中 A–F 六列复制粘贴</span>
     </div>
 
@@ -318,24 +342,24 @@
 </div>
 
 <footer class="foot">
-  <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v2.0 · 构建 20261209h</span></span>
+  <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v2.0 · 构建 20261209i</span></span>
   <span>价格参考：天津市 2026 年造价信息价及市场价 · 单价 = 主材/设备费 + Σ定额安装费 · 合价 = 工程量 × 单价 · 总价口径＝分部分项合计（不含取费）</span>
 </footer>
 
 </div>
 
-<script src="js/xlsx.full.min.js?v=20261209h"></script>
-<script src="js/data.js?v=20261209h"></script>
-<script src="js/rules.js?v=20261209h"></script>
-<script src="js/quota_pool.js?v=20261209h"></script>
-<script src="js/qbase.js?v=20261209h"></script>
-<script src="js/qd_lib.js?v=20261209h"></script>
-<script src="js/qdfill.js?v=20261209h"></script>
-<script src="price-db/js/db.js?v=20261209h"></script>
-<script src="js/algo.js?v=20261209h"></script>
-<script src="js/export.js?v=20261209h"></script>
-<script src="js/importer.js?v=20261209h"></script>
-<script src="js/auth.js?v=20261209h"></script>
-<script src="js/app.js?v=20261209h"></script>
+<script src="js/xlsx.full.min.js?v=20261209i"></script>
+<script src="js/data.js?v=20261209i"></script>
+<script src="js/rules.js?v=20261209i"></script>
+<script src="js/quota_pool.js?v=20261209i"></script>
+<script src="js/qbase.js?v=20261209i"></script>
+<script src="js/qd_lib.js?v=20261209i"></script>
+<script src="js/qdfill.js?v=20261209i"></script>
+<script src="price-db/js/db.js?v=20261209i"></script>
+<script src="js/algo.js?v=20261209i"></script>
+<script src="js/export.js?v=20261209i"></script>
+<script src="js/importer.js?v=20261209i"></script>
+<script src="js/auth.js?v=20261209i"></script>
+<script src="js/app.js?v=20261209i"></script>
 </body>
 </html>
