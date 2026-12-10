@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="build" content="20261210f">
+<meta name="build" content="20261210g">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a5e63'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%234ecdc4' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23ffffff'/%3E%3C/svg%3E">
 <title>AI 投标赋能平台 · 专业工作台</title>
-<link rel="stylesheet" href="css/style.css?v=20261210f">
+<link rel="stylesheet" href="css/style.css?v=20261210g">
 <script>
 /* 构建自愈：index.html 自身会被浏览器/CDN 缓存 10 分钟，导致「服务器已更新但页面还是旧脚本」。
    启动时用带时间戳的请求取 version.txt，与本地 BUILD 不一致就带 ?v= 重载一次（每版只重载一次，避免循环）。 */
 (function () {
-  var BUILD = '20261210f';
+  var BUILD = '20261210g';
   try {
     if (location.protocol === 'file:') return;                    // 本地 file:// 调试不做自愈
     if (sessionStorage.getItem('bid_build') === BUILD) return;     // 本版已重载过
@@ -44,18 +44,21 @@
 </div>
 <script>
   /* 已登录会话下先盖一层加载遮罩：auth.js 要等全部脚本（含 1.7MB 定额库/表格组件）加载完才执行，
-     期间登录卡会先露出来，容易被误认为需要二次登录。 */
+     期间登录卡会先露出来，容易被误认为需要二次登录。
+     同时：组件未就绪（mainPage 未显示）期间禁用「解析并智能组价」，避免加载期误点造成长时间无响应。 */
   (function () {
     try {
-      if (!localStorage.getItem('bid_auth_v1')) return;
       var s = document.getElementById('bootSplash');
-      if (!s) return;
-      s.hidden = false;
+      if (localStorage.getItem('bid_auth_v1') && s) s.hidden = false;
+      var n = 0;
       var t = setInterval(function () {
+        n++;
+        var b = document.getElementById('btnRun');
         var m = document.getElementById('mainPage');
-        if (m && !m.hidden) { clearInterval(t); s.hidden = true; }
+        var done = (m && !m.hidden) || n > 600;   /* 就绪，或 90 秒兜底 */
+        if (done) { clearInterval(t); if (s) s.hidden = true; }
+        if (b) b.disabled = !done;
       }, 150);
-      setTimeout(function () { clearInterval(t); s.hidden = true; }, 90000);
     } catch (e) {}
   })();
 </script>
@@ -377,27 +380,27 @@
 </div>
 
 <footer class="foot">
-  <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v2.0 · 构建 20261210f</span></span>
+  <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v2.0 · 构建 20261210g</span></span>
   <span>价格参考：天津市 2026 年造价信息价及市场价 · 单价 = 主材/设备费 + Σ定额安装费 · 合价 = 工程量 × 单价 · 总价口径＝分部分项合计（不含取费）</span>
 </footer>
 
 </div>
 
-<script src="js/xlsx.full.min.js?v=20261210f"></script>
-<script src="js/data.js?v=20261210f"></script>
-<script src="data/prices.js?v=20261210f"></script>
-<script src="data/periods-2026.js?v=20261210f"></script>
-<script src="data/periods-merge.js?v=20261210f"></script>
-<script src="js/rules.js?v=20261210f"></script>
-<script src="js/quota_pool.js?v=20261210f"></script>
-<script src="js/qbase.js?v=20261210f"></script>
-<script src="js/qd_lib.js?v=20261210f"></script>
-<script src="js/qdfill.js?v=20261210f"></script>
-<script src="price-db/js/db.js?v=20261210f"></script>
-<script src="js/algo.js?v=20261210f"></script>
-<script src="js/export.js?v=20261210f"></script>
-<script src="js/importer.js?v=20261210f"></script>
-<script src="js/auth.js?v=20261210f"></script>
-<script src="js/app.js?v=20261210f"></script>
+<script src="js/xlsx.full.min.js?v=20261210g"></script>
+<script src="js/data.js?v=20261210g"></script>
+<script src="data/prices.js?v=20261210g"></script>
+<script src="data/periods-2026.js?v=20261210g"></script>
+<script src="data/periods-merge.js?v=20261210g"></script>
+<script src="js/rules.js?v=20261210g"></script>
+<script src="js/quota_pool.js?v=20261210g"></script>
+<script src="js/qbase.js?v=20261210g"></script>
+<script src="js/qd_lib.js?v=20261210g"></script>
+<script src="js/qdfill.js?v=20261210g"></script>
+<script src="price-db/js/db.js?v=20261210g"></script>
+<script src="js/algo.js?v=20261210g"></script>
+<script src="js/export.js?v=20261210g"></script>
+<script src="js/importer.js?v=20261210g"></script>
+<script src="js/auth.js?v=20261210g"></script>
+<script src="js/app.js?v=20261210g"></script>
 </body>
 </html>
