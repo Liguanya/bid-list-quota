@@ -371,6 +371,37 @@
       ' 元 · 实际 ' + fmt(pal.total) + ' 元 · 换定额 ' + (pal.plan.stat.swapped || 0) + ' 条';
   }
 
+  /* ---------------- 信息价期号（2026 年 1—10 期） ---------------- */
+  /* 与概预算各专业站同源：data/prices.js + periods-2026.js + periods-merge.js；
+     切换期号只覆盖该期信息价有价的管材档位，缺项仍按市场价兜底。
+     已有组价结果时立即按新期价重算，保证页面数字与导出文件一致。 */
+  function initPeriod() {
+    var sel = $('selPeriod');
+    if (!sel || !window.BID_RULES || !window.BID_RULES.periods) return;
+    var list = window.BID_RULES.periods();
+    if (!list.length) { sel.disabled = true; return; }
+    sel.innerHTML = list.map(function (p) {
+      return '<option value="' + p.key + '">' + p.label + '</option>';
+    }).join('');
+    sel.value = list[0].key;
+    window.BID_RULES.applyPeriod(list[0].key);
+    syncPeriodLabel(list[0].label);
+    sel.addEventListener('change', function () {
+      var r = window.BID_RULES.applyPeriod(sel.value);
+      syncPeriodLabel((r && r.label) || sel.value);
+      if (state.res) recompute();
+    });
+  }
+  function syncPeriodLabel(label) {
+    var gp = $('guidePeriod');
+    if (gp) gp.textContent = label || '';
+  }
+  /* 期号切换后按新价重算（沿用 run()：主标自然计价 / 陪标反推配平，两种口径都不改） */
+  function recompute() {
+    var ta = $('inpRows');
+    if (ta && ta.value.trim()) run();
+  }
+
   /* ---------------- 模块切换 ---------------- */
   /* 主标板块与陪标板块的界面差异：
      主标（概预算组价平台样式）＝ 专业页头 + 使用说明与价格参考 + 信息价/导出格式条 + 清单上传，不录总造价；
@@ -397,7 +428,7 @@
     var expFmt = document.querySelector('input[name="expFmt"]:checked');
     var btnBid = $('btnBid');
     if (btnBid && expFmt) {
-      btnBid.textContent = '导出主标 Excel（' + ({ both: '广联达 + 建经', gld: '广联达', jj: '建经' }[expFmt.value] || '广联达 + 建经') + '）';
+      btnBid.textContent = '导出主标 Excel（' + ({ gld: '广联达', jj: '建经科技' }[expFmt.value] || '广联达') + '）';
     }
   }
 
@@ -950,12 +981,13 @@
     $('btnBid').addEventListener('click', guard(function () {
       if (!state.res) throw new Error('请先完成主标组价');
       var fmtEl = document.querySelector('input[name="expFmt"]:checked');
-      E.exportBid(state.res, fmtEl ? fmtEl.value : 'both');
+      E.exportBid(state.res, fmtEl ? fmtEl.value : 'gld');
     }));
-    // 导出格式：切换后同步按钮文案（广联达 / 建经 / 双格式）
+    // 导出格式：切换后同步按钮文案（广联达 / 建经科技）
     document.querySelectorAll('input[name="expFmt"]').forEach(function (r) {
       r.addEventListener('change', function () { applyBidUi(state.mode); });
     });
+    initPeriod();
     $('btnPals').addEventListener('click', guard(function () {
       if (!state.palRes || !state.palRes.pals.length) throw new Error('请先在「模块二 · 陪标文件智能生成」里生成陪标文件');
       E.exportPals({

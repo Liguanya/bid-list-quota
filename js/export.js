@@ -11,6 +11,7 @@
   var A = global.BID_ALGO;
 
   function num2(v) { return Math.round((v + Number.EPSILON) * 100) / 100; }
+  function r2(v) { return Math.round((v + Number.EPSILON) * 100) / 100; }
   function r4(v) { return Math.round((v + Number.EPSILON) * 10000) / 10000; }
   function today() {
     var d = new Date();
@@ -318,38 +319,169 @@
   }
 
   /* ---------- 导出 1：投标文件 ---------- */
-  /* fmt：both（默认，广联达 + 建经）｜gld（仅广联达）｜jj（仅建经） */
-  function exportBid(res, fmt) {
+  /* fmt：gld（广联达，默认）｜jj（建经科技）——与概预算各专业站两选一致 */
+  /* ============================================================
+   * 主标导出：严格按概预算各专业站（plumbing/fire/electric…）的两种表式
+   *   广联达  —— 15 列「清单定额报价表」：清单行 → 定额行 → 子目下设备(主材) → 附加定额行
+   *   建经科技 —— 8 列「清单定额报价表」：清单行（定额编码/定额名称/主材价格/数量/项目特征）
+   * 两种表式都是「主材单价」口径，综合单价由软件按 定额安装费 + 主材单价 自行合计，
+   * 与主标板块的自然计价（k=1）完全一致。
+   * ============================================================ */
+  function pad3(n) { return ('00' + n).slice(-3); }
+
+  /* 清单编码补足 12 位：9 位标准码追加三位顺序号，同码 001/002 递增；已 12 位原样输出 */
+  function code12Of(it, seqMap) {
+    var c = String(it.code || '').trim();
+    if (!c) return '';
+    if (c.length >= 12) return c;
+    var base = c.length < 9 ? c + new Array(10 - c.length).join('0') : c.slice(0, 9);
+    seqMap[c] = (seqMap[c] || 0) + 1;
+    return base + pad3(seqMap[c]);
+  }
+
+  function gldKindOf(it) {
+    var s = String(it.name || '') + ' ' + String(it.feature || '');
+    if (/喷头|消火栓|报警阀|水流指示器|水泵接合器|灭火|水炮|末端试水/.test(s)) return '消防';
+    if (/阀/.test(s)) return '阀门';
+    if (/洗脸盆|大便器|小便器|浴缸|淋浴|洗涤盆|化验盆|水龙头|地漏|扫除口|雨水斗|热水器|开水炉|饮水器|隔油|烘手器|净身盆/.test(s)) return '洁具';
+    if (/支架|吊架|托架/.test(s)) return '管道支架';
+    if (/保温|绝热|橡塑|玻璃棉/.test(s)) return '保温';
+    if (/套管/.test(s)) return '套管';
+    if (/刷油|防腐|除锈/.test(s)) return '刷油防腐';
+    if (/调试|试验|冲洗|消毒|试压/.test(s)) return '系统调试';
+    return '管道';
+  }
+
+  function gldMatOf(it) {
+    var s = String(it.name || '') + ' ' + String(it.matName || '') + ' ' + String(it.feature || '');
+    if (/球墨铸铁/.test(s)) return '球墨铸铁';
+    if (/铸铁/.test(s)) return '铸铁';
+    if (/不锈钢/.test(s)) return '不锈钢';
+    if (/铜管|紫铜/.test(s)) return '铜';
+    if (/钢塑|铝塑|衬塑|钢骨架/.test(s)) return '复合管';
+    if (/PP-?R|聚丙烯/.test(s)) return 'PP-R';
+    if (/PVC-U|UPVC|硬聚氯乙烯/.test(s)) return 'PVC-U';
+    if (/PE管|聚乙烯/.test(s)) return 'PE';
+    if (/塑料/.test(s)) return '塑料';
+    if (/镀锌/.test(s)) return '镀锌钢管';
+    if (/无缝/.test(s)) return '无缝钢管';
+    if (/焊接钢管|普通钢管|碳钢/.test(s)) return '焊接钢管';
+    if (/陶瓷/.test(s)) return '陶瓷';
+    return '';
+  }
+
+  /* 规格：管道按 De/DN + 公称直径；阀门/洁具按 DN 或「成套」 */
+  function gldSpecOf(it) {
+    var txt = String(it.matName || '') + ' ' + String(it.name || '') + ' ' + String(it.feature || '');
+    var m = txt.match(/(?:De|DE|de|φ|Φ)\s*[-－]?\s*(\d{1,4})/);
+    var pfx = 'De';
+    if (!m) { m = txt.match(/(?:DN|ＤＮ|dn)\s*[-－]?\s*(\d{1,4})/); pfx = 'DN'; }
+    if (!m) { m = txt.match(/(\d{2,4})\s*(?:mm|毫米)/i); pfx = 'DN'; }
+    if (m) return pfx + m[1];
+    if (/阀|盆|器|斗|口|器具|龙头/.test(String(it.name || ''))) return '成套';
+    return '—';
+  }
+
+  function mainQuotaOf(it) {
+    var subs = (it.subRows || []).slice();
+    var mi = -1;
+    for (var i = 0; i < subs.length; i++) {
+      if (it.quota && subs[i].code === it.quota) { mi = i; break; }
+      if (mi < 0 && subs[i].kind === 'main') mi = i;
+    }
+    if (mi >= 0) return { main: subs.splice(mi, 1)[0], rest: subs };
+    if (it.quota) {
+      return {
+        main: { code: it.quota, name: it.quotaName || it.name, unit: it.quotaUnit || it.unit,
+          qty: r4(it.qty / (it.quotaFactor || 1)) },
+        rest: subs
+      };
+    }
+    return { main: null, rest: subs };
+  }
+
+  /* ---------- 主标：广联达 15 列 ---------- */
+  function exportBidGld(res) {
     var XLSX = global.XLSX;
-    fmt = (fmt === 'gld' || fmt === 'jj') ? fmt : 'both';
+    var data = res.items || [];
+    var seqMap = {}, zIdx = 0, total = 0;
+    var wsData = [['序号', '项目名称', '类型', '材质', '型号', '规格', '截面mm2', '工程量',
+      '项目编码', '类型', '名称', '项目特征', '单位', '工程量', '主材单价']];
+
+    data.forEach(function (it) {
+      var code12 = code12Of(it, seqMap);
+      var qty = it.qty;
+      var matP = (it.matPrice > 0) ? r2(it.matPrice) : '';
+      if (it.matPrice > 0) total += it.matPrice * qty;
+
+      wsData.push([it.seq, it.name, gldKindOf(it), gldMatOf(it), '', gldSpecOf(it), '', qty,
+        code12, '清单行', it.name, it.feature || '', it.unit, qty, matP]);
+
+      var q = mainQuotaOf(it);
+      var sub = 0;
+      if (q.main) {
+        wsData.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
+          q.main.code, '定额行', q.main.name, '', q.main.unit || it.unit, r4(q.main.qty), '']);
+      }
+      if (matP !== '') {
+        zIdx++;
+        wsData.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
+          'Z00741-' + pad3(zIdx), '子目下设备', it.matName || it.name, '', it.matUnit || it.unit, qty, matP]);
+      }
+      q.rest.forEach(function (x) {
+        wsData.push([it.seq + '.' + (++sub), '', '', '', '', '', '', '',
+          x.code, '定额行', x.name, '', x.unit || it.unit, r4(x.qty), '']);
+      });
+    });
+
+    wsData.push([]);
+    wsData.push(['合计', '', '', '', '', '', '', '', '', '', '', '', '', '', r2(total)]);
+
+    var ws = XLSX.utils.aoa_to_sheet(wsData);
+    ws['!cols'] = [{ wch: 8 }, { wch: 40 }, { wch: 10 }, { wch: 8 }, { wch: 12 }, { wch: 16 }, { wch: 9 }, { wch: 9 },
+      { wch: 13 }, { wch: 10 }, { wch: 40 }, { wch: 56 }, { wch: 6 }, { wch: 9 }, { wch: 12 }];
     var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '清单定额报价表');
+    XLSX.writeFile(wb, '清单定额报价表_广联达_' + today() + '.xlsx');
+  }
 
-    if (fmt !== 'jj') {
-      var nat = buildGldNativeSheet(res.items, res.bid.prices, res.prof.label, res.bid.k);
-      var ws0 = XLSX.utils.aoa_to_sheet(nat.rows);
-      ws0['!cols'] = GLDN_COLS;
-      XLSX.utils.book_append_sheet(wb, ws0, '广联达导入');
+  /* ---------- 主标：建经科技 8 列 ---------- */
+  function exportBidJj(res) {
+    var XLSX = global.XLSX;
+    var data = res.items || [];
+    var seqMap = {}, total = 0;
+    var wsData = [['序号', '清单编码', '项目名称', '定额编码', '定额名称', '主材价格', '数量', '项目特征']];
 
-      var gld = buildGldSheet(res.items, res.bid.prices, true);
-      var ws1 = XLSX.utils.aoa_to_sheet(gld.rows);
-      ws1['!cols'] = GLD_COLS;
-      XLSX.utils.book_append_sheet(wb, ws1, '清单定额报价表');
-    }
+    data.forEach(function (it) {
+      var code12 = code12Of(it, seqMap);
+      var matP = (it.matPrice > 0) ? r2(it.matPrice) : '';
+      if (it.matPrice > 0) total += it.matPrice * it.qty;
 
-    if (fmt !== 'gld') {
-      var jj = buildJjSheet(res.items, res.bid.prices, {});
-      var wsj = XLSX.utils.aoa_to_sheet(jj.rows);
-      wsj['!cols'] = jj.cols;
-      XLSX.utils.book_append_sheet(wb, wsj, '建经报价表');
-    }
+      var q = mainQuotaOf(it);
+      wsData.push([it.seq, code12, it.name,
+        q.main ? q.main.code : '', q.main ? q.main.name : '',
+        matP, it.qty, it.feature || '']);
 
-    var sm = buildSummarySheet(res.items, res.bid.prices);
-    var ws2 = XLSX.utils.aoa_to_sheet(sm);
-    ws2['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 34 }, { wch: 11 }, { wch: 42 }, { wch: 46 }, { wch: 8 }, { wch: 12 }, { wch: 13 }, { wch: 15 }, { wch: 9 }];
-    XLSX.utils.book_append_sheet(wb, ws2, '清单汇总');
+      q.rest.forEach(function (x) {
+        wsData.push(['', '', '', x.code,
+          x.name + '（数量' + r4(x.qty) + ' ' + (x.unit || it.unit) + '）', '', '', '']);
+      });
+    });
 
-    var tag = fmt === 'gld' ? '广联达' : (fmt === 'jj' ? '建经' : '广联达建经');
-    XLSX.writeFile(wb, '投标文件_' + res.prof.label + '_' + tag + '_' + today() + '.xlsx');
+    wsData.push([]);
+    wsData.push(['合计', '', '', '', '', r2(total), '', '']);
+
+    var ws = XLSX.utils.aoa_to_sheet(wsData);
+    ws['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 42 }, { wch: 10 }, { wch: 40 }, { wch: 12 }, { wch: 8 }, { wch: 66 }];
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '清单定额报价表');
+    XLSX.writeFile(wb, '清单定额报价表_建经_' + today() + '.xlsx');
+  }
+
+  /* 导出主标：fmt = 'gld'（广联达）| 'jj'（建经科技），与概预算站两选一致 */
+  function exportBid(res, fmt) {
+    if (fmt === 'jj') return exportBidJj(res);
+    return exportBidGld(res);
   }
 
   /* ---------- 导出 2：参考报价文件 ---------- */

@@ -678,12 +678,52 @@
     return r;
   }
 
+  /* ---------------- 信息价期号切换 ----------------
+     与概预算各专业站同源（data/prices.js + data/periods-2026.js + data/periods-merge.js）。
+     切换期号只覆盖「该期信息价有价」的管材档位，缺项继续按原市场价兜底；
+     阀门 / 洁具 / 消防设备为市场价，不随期号变化。 */
+  var PERIOD = { key: T.period || '', label: '' };
+  var PIPE_FAMILY = [
+    ['castIron', 'water'], ['castIron', 'drain'], ['galv'], ['seamless'], ['welded'],
+    ['copper'], ['stainless'], ['composite', 'alplastic'], ['composite', 'steelmesh'],
+    ['plastic', 'ppr'], ['plastic', 'pe'], ['plastic', 'pvc'], ['plastic', 'pvcDrain']
+  ];
+  function periods() {
+    var P = (typeof window !== 'undefined' && window.PIPE_PRICE_PERIODS) || [];
+    return P.map(function (p) { return { key: p.period, label: p.releaseLabel || p.period }; });
+  }
+  function applyPeriod(key) {
+    var P = (typeof window !== 'undefined' && window.PIPE_PRICE_PERIODS) || [];
+    if (!P.length) return null;
+    var sel = null, i;
+    for (i = 0; i < P.length; i++) if (P[i].period === key) sel = P[i];
+    if (!sel) sel = P[0];
+    var n = 0;
+    PIPE_FAMILY.forEach(function (path) {
+      var src = sel, dst = T.pipe, j;
+      for (j = 0; j < path.length; j++) { if (!src || !dst) return; src = src[path[j]]; dst = dst[path[j]]; }
+      if (!src || !src.price || !dst) return;
+      Object.keys(src.price).forEach(function (dn) {
+        var v = src.price[dn];
+        if (typeof v === 'number' && v > 0) { dst.price[dn] = v; n++; }
+      });
+      dst.infoDns = src.infoDns || [];
+      if (src.brand) dst.brand = src.brand;
+    });
+    PERIOD.key = sel.period;
+    PERIOD.label = sel.releaseLabel || sel.period;
+    T.period = PERIOD.key;
+    return { key: PERIOD.key, label: PERIOD.label, tiers: n };
+  }
+
   global.BID_RULES = {
     VERSION: VERSION,
     match: matchItem,
     _parseDN: parseDN, _matOf: matOf, _jointOf: jointOf, _sanCatOf: sanCatOf,
     _valveKindOf: valveKindOf, _INS: INS,
     QUOTA_BASE: T.QUOTA_BASE || {},
+    applyPeriod: applyPeriod, periods: periods,
+    period: function () { return { key: PERIOD.key, label: PERIOD.label }; },
     coverage: function () { return Object.keys(T.sdef).length + ' 类洁具 / ' + Object.keys(T.groups).length + ' 类管材 / 消防水 9 类'; }
   };
 })(typeof window !== 'undefined' ? window : this);

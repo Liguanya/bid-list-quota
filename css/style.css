@@ -644,3 +644,17 @@ select.inline { width: auto; min-width: 280px; padding: 7px 10px; }
 
 #bidParams[hidden], #dbRow[hidden] { display: none !important; }
 .btn[hidden] { display: none !important; }
+
+/* 信息价期号下拉（深色信息条内，与概预算各专业站同款） */
+.bid-bar .bb-sel {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  margin-left: 6px; padding: 4px 26px 4px 10px;
+  background: rgba(255,255,255,.14);
+  background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center;
+  color: #fff; border: 1px solid rgba(255,255,255,.32); border-radius: 6px;
+  font-size: 12.8px; font-family: inherit; line-height: 1.5; cursor: pointer;
+}
+.bid-bar .bb-sel:hover { background-color: rgba(255,255,255,.22); border-color: rgba(255,255,255,.5); }
+.bid-bar .bb-sel:focus { outline: 2px solid rgba(20,184,166,.65); outline-offset: 1px; }
+.bid-bar .bb-sel option { color: #0f3b3a; background: #fff; }
