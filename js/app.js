@@ -998,7 +998,7 @@
       if (t1) t1.textContent = (MODE_NAME[state.mode] || 'AI 投标赋能平台') + (pn.label ? ' · ' + pn.label : '');
       if (t2) t2.textContent = (LOCK.mode === 'pal')
         ? '以主标报价为基准 → 随机换定额 + 人工调差 → 总价精准落位 · 广联达 / 建经双格式'
-        : '清单照搬 → 套定额与主材价 → 反推单价使合价合计等于总造价 · 广联达 / 建经双格式';
+        : '清单照搬 → 套定额与主材价 → 正算综合单价（不反推总价）· 广联达 / 建经双格式';
       try {
         document.title = (MODE_NAME[state.mode] || 'AI 投标赋能平台') + (pn.label ? ' · ' + pn.label : '') + ' · AI 投标赋能平台';
       } catch (e) {}
