@@ -658,3 +658,7 @@ select.inline { width: auto; min-width: 280px; padding: 7px 10px; }
 .bid-bar .bb-sel:hover { background-color: rgba(255,255,255,.22); border-color: rgba(255,255,255,.5); }
 .bid-bar .bb-sel:focus { outline: 2px solid rgba(20,184,166,.65); outline-offset: 1px; }
 .bid-bar .bb-sel option { color: #0f3b3a; background: #fff; }
+/* 信息条内每段不折行（期号 / 导出格式 / 定额口径各成一段） */
+.bid-bar .bb-item { white-space: nowrap; }
+.bid-bar { gap: 12px; }
+.bid-bar .bb-quota { flex: 1 0 100%; font-size: 12px; color: rgba(255,255,255,.62); }
