@@ -435,12 +435,12 @@
 
   /* ---------------- 渲染结果 ---------------- */
   function renderResult(res) {
+    var noTarget = !!res.noTarget;   // 主标自然计价：不反推总价，结果标题与统计卡都走无总造价口径
     $('resultTitle').textContent = noTarget
       ? '② 主标组价结果'
       : (state.mode === 'pal' ? '④ 主标组价结果（模块一）' : '③ 主标组价结果（模块一）');
     $('palWrap').classList.add('hidden');
     var s = res.stats;
-    var noTarget = !!res.noTarget;
     var diff = noTarget ? 0 : A.r2(res.bidTotal - res.target);
     var palDev = (res.pals && res.pals.length) ? A.r2(res.palAvg - res.target) : 0;
 
