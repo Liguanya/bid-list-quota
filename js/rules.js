@@ -89,7 +89,8 @@
   function locOf(t) { return /室外|室外埋地|外网|室外给水/.test(S(t)) ? 'out' : 'in'; }
   function mediumOf(t) {
     var s = S(t);
-    if (/污水|排水|废水|雨水/.test(s)) return 'drain';
+    if (/雨水|虹吸/.test(s)) return 'rain';
+    if (/污水|排水|废水/.test(s)) return 'drain';
     if (/燃气/.test(s)) return 'gas';
     if (/喷淋|喷洒/.test(s)) return 'sprinkler';
     if (/消火栓/.test(s)) return 'hydrant';
@@ -109,7 +110,13 @@
     else if (mat === 'copper') { r = interp(p.copper.price, dn); label = '铜管'; }
     else if (mat === 'stainless') { r = interp(p.stainless.price, dn); label = '不锈钢管'; }
     else if (mat === 'composite') { r = interp((p.composite.alplastic || {}).price, dn); label = '铝塑复合管'; }
-    else if (mat === 'plastic') { r = interp((p.plastic.ppr || {}).price, dn); label = 'PP-R 给水管'; }
+    else if (mat === 'plastic') {
+      // 排水（污水/废水/雨水）用 PVC-U 排水管价，给水才用 PP-R 价，两者价差近 3 倍
+      var isDrainLike = (medium === 'drain' || medium === 'rain');
+      var pj = (isDrainLike && p.plastic.pvcDrain) ? p.plastic.pvcDrain : (p.plastic.ppr || {});
+      r = interp(pj.price, dn);
+      label = (isDrainLike && p.plastic.pvcDrain) ? (medium === 'rain' ? 'PVC-U 雨水管' : 'PVC-U 排水管') : 'PP-R 给水管';
+    }
     if (!r) return null;
     return { price: r.price, tier: r.tier, exact: r.exact, overflow: r.overflow, label: label, dnLabel: (mat === 'plastic' || mat === 'composite') ? 'De' : 'DN' };
   }
@@ -272,9 +279,20 @@
     }
     var list = T.groups[mat]; if (!list) return null;
     var jn = joint || (mat === 'plastic' ? 'heat' : 'weld');
-    var cand = null;
-    for (var k = 0; k < list.length; k++) if (list[k].loc === loc && list[k].joint === jn) { cand = list[k]; break; }
-    if (!cand) for (var k2 = 0; k2 < list.length; k2++) if (list[k2].loc === loc) { cand = list[k2]; break; }
+    var wantMed = medium || 'water';
+    // 介质优先：排水/雨水管必须落对应介质子目，不能被同册前面的「给水管」抢走
+    var medChain = wantMed === 'rain' ? ['rain', 'drain'] : [wantMed];
+    var cand = null, k, k2;
+    for (var mci = 0; mci < medChain.length && !cand; mci++) {
+      for (k = 0; k < list.length; k++) {
+        if (list[k].loc === loc && list[k].joint === jn && (list[k].medium || 'water') === medChain[mci]) { cand = list[k]; break; }
+      }
+      if (!cand) for (k = 0; k < list.length; k++) {
+        if (list[k].loc === loc && (list[k].medium || 'water') === medChain[mci]) { cand = list[k]; break; }
+      }
+    }
+    if (!cand) for (k2 = 0; k2 < list.length; k2++) if (list[k2].loc === loc && list[k2].joint === jn) { cand = list[k2]; break; }
+    if (!cand) for (k2 = 0; k2 < list.length; k2++) if (list[k2].loc === loc) { cand = list[k2]; break; }
     if (!cand) cand = list[0];
     i = nearIdx(cand.dns, d);
     return { main: '8-' + (cand.start + i), mainName: cand.name + ' 公称直径' + cand.dns[i] + 'mm以内', extra: [], extraName: [] };
@@ -371,6 +389,12 @@
       var sanp = T.san.items[sc] || {};
       var mp = sanp.price;
       if (sanp.opts) mp = /感应|光电/.test(txt) ? sanp.opts.sensor : (/蹲/.test(txt) ? sanp.opts.squat : (/坐/.test(txt) ? sanp.opts.seat : sanp.opts.normal));
+      // 地漏 / 扫除口 / 雨水斗等按管径分档计价（prices 键为 DN），此前未取到档位价会落到 600 元兜底
+      if (mp == null && sanp.prices) {
+        var pk = Object.keys(sanp.prices).map(Number).sort(function (a, b) { return a - b; });
+        var pv = sanp.prices[pk[nearIdx(pk, dn || 50)]];
+        if (pv != null) mp = pv;
+      }
       if (mp == null) mp = 600;
       return { ok: true, cat: 'san', quota: q || '', quotaName: qn || d0.lname, unit: d0.unit || unit,
         matName: sanp.name || d0.lname, matPrice: mp, ins: INS.san, base: r2(mp + INS.san),
