@@ -1029,6 +1029,62 @@
     };
   }
 
+  /* ---------------- 主标自然计价（无目标总价） ----------------
+     主标板块不输入总造价：单价 = 主材设备费 + Σ定额安装费，按定额基价与取价规则正算，
+     不做反推配平（k 恒为 1）。合价合计即清单分部分项合计，供投标报价参考。
+     陪标板块仍走 generate()（有目标总价、需精确配平）。 */
+  function generateDirect(rows, profKey, opts) {
+    opts = opts || {};
+    var prof = D.PROFS[profKey];
+    if (!prof) throw new Error('未知专业：' + profKey);
+
+    var items = parseRows(rows, prof, profKey);
+    if (!items.length) throw new Error('未识别到有效清单行，请检查粘贴内容');
+    var zeroQty = items.filter(function (it) { return !(it.qty > 0); });
+    if (zeroQty.length === items.length) throw new Error('全部清单工程量均为 0，无法组价');
+
+    var prices = items.map(function (it) {
+      var p = it.basePrice;
+      if (!(p > 0)) p = MIN_PRICE;
+      return r4(p);
+    });
+
+    var baseTotal = 0, bidTotal = 0;
+    for (var i = 0; i < items.length; i++) {
+      baseTotal += items[i].qty * items[i].basePrice;
+      bidTotal += r2(items[i].qty * prices[i]);
+    }
+    bidTotal = r2(bidTotal);
+
+    return {
+      prof: prof, profKey: profKey,
+      items: items,
+      noTarget: true,
+      bid: { prices: prices, total: bidTotal, k: 1, baseTotal: r2(baseTotal) },
+      pals: [],
+      bidTotal: bidTotal,
+      target: null,
+      palTotals: [],
+      palAvg: 0,
+      ratioRange: items.map(function () { return { min: 0, max: 0 }; }),
+      check: { remain: [], ok: true },
+      stats: {
+        count: items.length,
+        palCount: 0,
+        baseTotal: r2(baseTotal),
+        k: 1,
+        fallback: items.filter(function (it) { return it.hit === 'fallback'; }).length,
+        rule: items.filter(function (it) { return it.hit === 'rule'; }).length,
+        code9: items.filter(function (it) { return it.hit === 'code9'; }).length,
+        chapter: items.filter(function (it) { return it.hit === 'chapter'; }).length,
+        kw: items.filter(function (it) { return it.hit === 'kw'; }).length,
+        qdfill: items.filter(function (it) { return it.hit === 'qdfill'; }).length,
+        zeroQty: zeroQty.length,
+        maxFloat: 0
+      }
+    };
+  }
+
   var API = {
     VERSION: '1.0.1',
     resetSeed: resetSeed,
@@ -1049,6 +1105,7 @@
     checkAndFix: checkAndFix,
     fitTotal: fitTotal,
     generate: generate,
+    generateDirect: generateDirect,
     STRENGTH: STRENGTH,
     SWAPPABLE: SWAPPABLE,
     famOf: famOf,

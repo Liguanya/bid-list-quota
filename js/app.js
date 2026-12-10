@@ -152,11 +152,15 @@
 
   /* 主标组价（供主标板块与陪标板块复用） */
   function computeBid(done) {
-    var target = parseFloat($('inpTarget').value);
+    // 主标板块只吃清单、不输总造价（自然计价）；陪标板块仍以主标总价为基准反推配平
+    var isBidMode = state.mode === 'bid';
+    var target = isBidMode ? NaN : parseFloat($('inpTarget').value);
     var raw = $('inpRows').value;
 
     if (!raw.trim()) { alert('请先上传清单 Excel，或粘贴 A–F 六列清单数据'); if (done) done(false); return; }
-    if (!isFinite(target) || target <= 0) { alert('请输入有效的该专业总造价'); $('inpTarget').focus(); if (done) done(false); return; }
+    if (!isBidMode && (!isFinite(target) || target <= 0)) {
+      alert('请输入有效的该专业总造价'); $('inpTarget').focus(); if (done) done(false); return;
+    }
     var maxFloat = 5, count = 1;   // 主标只需 1 份，陪标在陪标板块单独生成
 
     var rows = parsePaste(raw);
@@ -186,7 +190,9 @@
 
     setTimeout(function () {
       try {
-        var res = A.generate(rows, state.prof, { target: target, maxFloat: maxFloat, count: count });
+        var res = isBidMode
+          ? A.generateDirect(rows, state.prof, {})
+          : A.generate(rows, state.prof, { target: target, maxFloat: maxFloat, count: count });
         E.assignCode12(res.items);
         state.res = res;
         renderResult(res);
@@ -366,6 +372,35 @@
   }
 
   /* ---------------- 模块切换 ---------------- */
+  /* 主标板块与陪标板块的界面差异：
+     主标（概预算组价平台样式）＝ 专业页头 + 使用说明与价格参考 + 信息价/导出格式条 + 清单上传，不录总造价；
+     陪标（沿用原页面）＝ 主标基准参数（总造价 / 浮动 / 份数）+ 陪标参数 + 清单。 */
+  function applyBidUi(m) {
+    var bid = (m === 'bid');
+    ['bidHero', 'bidGuide', 'bidBar'].forEach(function (id) {
+      var el = $(id); if (el) el.hidden = !bid;
+    });
+    var bp = $('bidParams'); if (bp) bp.hidden = bid;
+    // 主标板块没有陪标文件，导出陪标 / 校对表按钮收起，避免误点报错
+    var bpals = $('btnPals'), bchk = $('btnCheck');
+    if (bpals) bpals.hidden = bid;
+    if (bchk) bchk.hidden = bid;
+    if (!bid) return;
+    var p = D.PROFS[state.prof] || {};
+    var ic = $('bhIc'), t1 = $('bhTitle'), t2 = $('bhSub');
+    if (ic) ic.textContent = p.icon || '📐';
+    if (t1) t1.textContent = (p.label || '专业') + '专业智能组价系统';
+    if (t2) {
+      t2.textContent = (p.desc ? p.desc + ' · ' : '') +
+        '上传带清单编码与项目名称的 Excel 清单 → 自动套定额、取主材设备价 → 广联达 / 建经双格式 · 全部本地计算';
+    }
+    var expFmt = document.querySelector('input[name="expFmt"]:checked');
+    var btnBid = $('btnBid');
+    if (btnBid && expFmt) {
+      btnBid.textContent = '导出主标 Excel（' + ({ both: '广联达 + 建经', gld: '广联达', jj: '建经' }[expFmt.value] || '广联达 + 建经') + '）';
+    }
+  }
+
   function switchMode(m) {
     state.mode = m;
     document.querySelectorAll('.mode-btn').forEach(function (b) {
@@ -375,11 +410,12 @@
     var showBid = (m === 'bid') || (LOCK.mode === 'pal');
     $('secBid').hidden = !showBid;
     $('secPal').hidden = m !== 'pal';
-    // 段落编号按板块重排：主标 ①主标参数 ②清单 ③结果；陪标 ①主标基准 ②陪标参数 ③清单 ④结果
+    applyBidUi(m);
+    // 段落编号按板块重排：主标（无参数区）①清单 ②结果；陪标 ①主标基准 ②陪标参数 ③清单 ④结果
     var bidHead = $('hBid') || document.querySelector('#secBid .panel-head h2');
     if (bidHead) bidHead.textContent = (m === 'pal') ? '① 主标基准参数（陪标基准来源）' : '① 主标项目参数';
     var palHead = $('hPal'); if (palHead) palHead.textContent = (m === 'pal') ? '② 陪标项目参数' : '① 陪标项目参数';
-    var listHead = $('hList'); if (listHead) listHead.textContent = (m === 'pal') ? '③ 工程量清单' : '② 工程量清单';
+    var listHead = $('hList'); if (listHead) listHead.textContent = (m === 'pal') ? '③ 工程量清单' : '① 工程量清单';
     $('btnRun').textContent = m === 'bid' ? '解析并智能组价'
       : (state.res ? '生成陪标文件' : '生成陪标文件（先自动完成主标）');
     if (m === 'pal') {
@@ -399,15 +435,27 @@
 
   /* ---------------- 渲染结果 ---------------- */
   function renderResult(res) {
-    $('resultTitle').textContent = (state.mode === 'pal' ? '④' : '③') + ' 主标组价结果（模块一）';
+    $('resultTitle').textContent = noTarget
+      ? '② 主标组价结果'
+      : (state.mode === 'pal' ? '④ 主标组价结果（模块一）' : '③ 主标组价结果（模块一）');
     $('palWrap').classList.add('hidden');
     var s = res.stats;
-    var diff = A.r2(res.bidTotal - res.target);
-    var palDev = res.pals.length ? A.r2(res.palAvg - res.target) : 0;
+    var noTarget = !!res.noTarget;
+    var diff = noTarget ? 0 : A.r2(res.bidTotal - res.target);
+    var palDev = (res.pals && res.pals.length) ? A.r2(res.palAvg - res.target) : 0;
 
-    // 统计卡
+    // 统计卡（主标自然计价时不出现总造价 / 陪标相关卡片）
     var pr = state.palRes;
-    var cards = [
+    var dbHits = 0;
+    res.items.forEach(function (it) { if (it.matFromDb) dbHits++; });
+    var cards = noTarget ? [
+      { k: '清单项数', v: s.count + ' <small>项</small>' },
+      { k: '清单合计（分部分项合计）', v: fmt(res.bidTotal) + ' <small>元</small>', cls: 'ok' },
+      { k: '定额匹配', v: (s.count - s.fallback) + ' <small>项</small>' },
+      { k: '补项兜底', v: s.fallback + ' <small>项</small>', cls: s.fallback > 0 ? 'warn' : 'ok' },
+      { k: '数据库取价', v: dbHits + ' <small>项</small>', cls: dbHits > 0 ? 'ok' : '' },
+      { k: '基价库编码数', v: ((window.BID_RULES && window.BID_RULES.QUOTA_BASE) ? Object.keys(window.BID_RULES.QUOTA_BASE).length : 0) + ' <small>个</small>' }
+    ] : [
       { k: '清单项数', v: s.count + ' <small>项</small>' },
       { k: '主标总造价（分部分项合计）', v: fmt(res.target) + ' <small>元</small>' },
       { k: '主标实际合计', v: fmt(res.bidTotal) + ' <small>元</small>', cls: Math.abs(diff) < 0.05 ? 'ok' : 'bad' },
@@ -423,13 +471,13 @@
 
     // 提示
     var warns = [];
-    if (Math.abs(diff) >= 0.05) {
+    if (!noTarget && Math.abs(diff) >= 0.05) {
       warns.push('投标合计与输入总造价相差 <b>' + fmt(diff) + ' 元</b>，已尽力配平（大工程量下的分位尾差）。');
     }
     if (s.fallback > 0) {
       warns.push('有 <b>' + s.fallback + ' 项</b>为成套设备/拆除类，无对应定额子目（表中标注「补项」），已按合理主材设备价＋安装费估算，建议按厂家询价复核。');
     }
-    if (res.check.remain.length) {
+    if (!noTarget && res.check && res.check.remain.length) {
       warns.push('有 <b>' + res.check.remain.length + ' 项</b>的价格唯一性未能完全满足，建议点击「解析并智能组价」重新生成。');
     }
     if (s.zeroQty > 0) {
@@ -467,7 +515,7 @@
         '。基价库共 ' + qbAll.length + ' 个定额编码，覆盖安装第一至第十二册与建筑、装修四册（建筑前缀 J、装修前缀 Z）；个别定额如与广联达不一致，点「定额基价库」可粘贴覆盖。');
     }
     var k = res.bid.k;
-    if (k > 3 || k < 0.5) {
+    if (!noTarget && (k > 3 || k < 0.5)) {
       warns.push('本次总体系数 <b>' + k.toFixed(3) + '</b>（输入总价 ÷ 基准总价），偏离幅度较大，单项单价可能与市场行情差异明显，建议核对清单是否漏项或总价是否填错。');
     }
     var wb = $('warnBox');
@@ -486,8 +534,10 @@
     res.items.forEach(function (it) { if (it.matFromDb) dbCnt++; });
     if (dbCnt) hitParts.push('数据库价 ' + dbCnt);
     $('resultHint').textContent =
-      res.prof.label + ' · ' + res.items.length + ' 项清单 · 总体系数 ' + res.bid.k.toFixed(4) +
-      ' · 基准总价 ' + fmt(res.bid.baseTotal) + ' 元' +
+      res.prof.label + ' · ' + res.items.length + ' 项清单 · ' +
+      (noTarget
+        ? '自然计价（信息价 → 数据库价 → 市场价，未反推总价）· 清单合计 ' + fmt(res.bidTotal) + ' 元'
+        : '总体系数 ' + res.bid.k.toFixed(4) + ' · 基准总价 ' + fmt(res.bid.baseTotal) + ' 元') +
       (hitParts.length ? ' · 定额命中 ' + (s.count - s.fallback) + ' 项（' + hitParts.join(' / ') + '）' : '') +
       ' · 已完成';
     // 结果渲染+调差完成标记：自动化/人工读数以此为准，避免读到两阶段渲染的中间值
@@ -871,6 +921,9 @@
     renderTabs();
     initUpload();
     initVer();
+    applyBidUi(state.mode);
+    var listHead0 = $('hList');
+    if (listHead0) listHead0.textContent = state.mode === 'pal' ? '③ 工程量清单' : '① 工程量清单';
     document.querySelectorAll('.mode-btn').forEach(function (b) {
       b.addEventListener('click', function () { switchMode(b.getAttribute('data-mode')); });
     });
@@ -896,8 +949,13 @@
     });
     $('btnBid').addEventListener('click', guard(function () {
       if (!state.res) throw new Error('请先完成主标组价');
-      E.exportBid(state.res);
+      var fmtEl = document.querySelector('input[name="expFmt"]:checked');
+      E.exportBid(state.res, fmtEl ? fmtEl.value : 'both');
     }));
+    // 导出格式：切换后同步按钮文案（广联达 / 建经 / 双格式）
+    document.querySelectorAll('input[name="expFmt"]').forEach(function (r) {
+      r.addEventListener('change', function () { applyBidUi(state.mode); });
+    });
     $('btnPals').addEventListener('click', guard(function () {
       if (!state.palRes || !state.palRes.pals.length) throw new Error('请先在「模块二 · 陪标文件智能生成」里生成陪标文件');
       E.exportPals({

@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="build" content="20261209k">
+<meta name="build" content="20261210a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a5e63'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%234ecdc4' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23ffffff'/%3E%3C/svg%3E">
 <title>AI 投标赋能平台 · 专业工作台</title>
-<link rel="stylesheet" href="css/style.css?v=20261209k">
+<link rel="stylesheet" href="css/style.css?v=20261210a">
 <script>
 /* 构建自愈：index.html 自身会被浏览器/CDN 缓存 10 分钟，导致「服务器已更新但页面还是旧脚本」。
    启动时用带时间戳的请求取 version.txt，与本地 BUILD 不一致就带 ?v= 重载一次（每版只重载一次，避免循环）。 */
 (function () {
-  var BUILD = '20261209k';
+  var BUILD = '20261210a';
   try {
     if (location.protocol === 'file:') return;                    // 本地 file:// 调试不做自愈
     if (sessionStorage.getItem('bid_build') === BUILD) return;     // 本版已重载过
@@ -120,6 +120,38 @@
 
     <!-- ---- 模块一：主标 ---- -->
     <div id="secBid">
+      <!-- 主标板块：专业页头（样式对齐概预算智能组价平台二级页） -->
+      <div class="bid-hero" id="bidHero" hidden>
+        <div class="bh-ic" id="bhIc">📐</div>
+        <div class="bh-txt">
+          <h1 id="bhTitle">专业智能组价系统</h1>
+          <p id="bhSub">上传带清单编码与项目名称的 Excel 工程量清单 → 自动套定额、取主材设备价 → 导出广联达 / 建经两种格式 · 全部本地计算</p>
+        </div>
+      </div>
+
+      <div class="guide-box" id="bidGuide" hidden>
+        <h3>📋 使用说明与价格参考</h3>
+        <ul>
+          <li><b>上传工程量清单 Excel</b>（.xlsx / .xls / .csv）：列序固定为 <b>A 序号</b> · <b>B 清单编码</b> · <b>C 项目名称</b> · <b>D 项目特征</b> · <b>E 计量单位</b> · <b>F 工程量</b>。清单部分原样照搬——编码、名称、项目特征、单位、工程量都不改，平台只做两件事：套定额子目、计取主材与安装费并算出综合单价；表头、分部标题、合计行、空行会自动跳过。</li>
+          <li><b>价格参考</b>：天津市工程造价信息（<b>2026 年第 10 期</b>）→ <b>价格数据库</b> → 市场价。取价优先级为「信息价 → 数据库价 → 市场价」：信息价有价的按信息价计入（页面不标品牌）；信息价缺项的，先取门户「价格数据库」中本专业询价单价格并标注报价品牌（主材费列打「库」标）；库中无对应条目时按国产中高档市场价并给出参考品牌。</li>
+          <li><b>本板块不输入总造价</b>：单价＝主材设备费＋Σ定额安装费，按定额基价与取价规则正算得出，合计即清单分部分项合计；如需按控制价反推配平（总价精准落位），请到「陪标文件智能生成」板块使用主标基准参数。</li>
+        </ul>
+      </div>
+
+      <div class="bid-bar" id="bidBar" hidden>
+        <span class="bb-item">信息价期号：<b>2026 年第 10 期（10 月）</b></span>
+        <span class="bb-sep"></span>
+        <span class="bb-item">导出格式：
+          <label class="bb-radio"><input type="radio" name="expFmt" value="both" checked><i>广联达 + 建经</i></label>
+          <label class="bb-radio"><input type="radio" name="expFmt" value="gld"><i>广联达</i></label>
+          <label class="bb-radio"><input type="radio" name="expFmt" value="jj"><i>建经科技</i></label>
+        </span>
+        <span class="bb-sep"></span>
+        <span class="bb-item">定额：<b>天津2020《安装工程预算基价》</b> · 清单：<b>天津2025计价规范</b></span>
+      </div>
+
+      <!-- 主标基准参数：仅「陪标文件智能生成」板块使用（陪标以主标总价为基准反推） -->
+      <div id="bidParams">
       <div class="panel-head">
         <h2 id="hBid">① 主标项目参数</h2>
         <span class="hint" id="profHint">选择上方专业后录入参数</span>
@@ -142,7 +174,9 @@
         </label>
       </div>
 
-      <label class="chk-row">
+      </div><!-- /bidParams -->
+
+      <label class="chk-row" id="dbRow">
         <input type="checkbox" id="chkDb" checked>
         <span>价格数据库联动</span>
         <i>勾选后：主材 / 设备费若在「价格数据库」里命中同品牌同规格条目，直接采用库内单价，并在主材费列标「库」；未命中仍按信息价 → 市场价取价。库内暂无数据时本开关不产生任何影响。</i>
@@ -343,24 +377,24 @@
 </div>
 
 <footer class="foot">
-  <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v2.0 · 构建 20261209k</span></span>
+  <span>AI 投标赋能平台 · 商务标智能组价 · <span id="verTag">v2.0 · 构建 20261210a</span></span>
   <span>价格参考：天津市 2026 年造价信息价及市场价 · 单价 = 主材/设备费 + Σ定额安装费 · 合价 = 工程量 × 单价 · 总价口径＝分部分项合计（不含取费）</span>
 </footer>
 
 </div>
 
-<script src="js/xlsx.full.min.js?v=20261209k"></script>
-<script src="js/data.js?v=20261209k"></script>
-<script src="js/rules.js?v=20261209k"></script>
-<script src="js/quota_pool.js?v=20261209k"></script>
-<script src="js/qbase.js?v=20261209k"></script>
-<script src="js/qd_lib.js?v=20261209k"></script>
-<script src="js/qdfill.js?v=20261209k"></script>
-<script src="price-db/js/db.js?v=20261209k"></script>
-<script src="js/algo.js?v=20261209k"></script>
-<script src="js/export.js?v=20261209k"></script>
-<script src="js/importer.js?v=20261209k"></script>
-<script src="js/auth.js?v=20261209k"></script>
-<script src="js/app.js?v=20261209k"></script>
+<script src="js/xlsx.full.min.js?v=20261210a"></script>
+<script src="js/data.js?v=20261210a"></script>
+<script src="js/rules.js?v=20261210a"></script>
+<script src="js/quota_pool.js?v=20261210a"></script>
+<script src="js/qbase.js?v=20261210a"></script>
+<script src="js/qd_lib.js?v=20261210a"></script>
+<script src="js/qdfill.js?v=20261210a"></script>
+<script src="price-db/js/db.js?v=20261210a"></script>
+<script src="js/algo.js?v=20261210a"></script>
+<script src="js/export.js?v=20261210a"></script>
+<script src="js/importer.js?v=20261210a"></script>
+<script src="js/auth.js?v=20261210a"></script>
+<script src="js/app.js?v=20261210a"></script>
 </body>
 </html>

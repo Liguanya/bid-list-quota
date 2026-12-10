@@ -318,31 +318,38 @@
   }
 
   /* ---------- 导出 1：投标文件 ---------- */
-  function exportBid(res) {
+  /* fmt：both（默认，广联达 + 建经）｜gld（仅广联达）｜jj（仅建经） */
+  function exportBid(res, fmt) {
     var XLSX = global.XLSX;
+    fmt = (fmt === 'gld' || fmt === 'jj') ? fmt : 'both';
     var wb = XLSX.utils.book_new();
 
-    var nat = buildGldNativeSheet(res.items, res.bid.prices, res.prof.label, res.bid.k);
-    var ws0 = XLSX.utils.aoa_to_sheet(nat.rows);
-    ws0['!cols'] = GLDN_COLS;
-    XLSX.utils.book_append_sheet(wb, ws0, '广联达导入');
+    if (fmt !== 'jj') {
+      var nat = buildGldNativeSheet(res.items, res.bid.prices, res.prof.label, res.bid.k);
+      var ws0 = XLSX.utils.aoa_to_sheet(nat.rows);
+      ws0['!cols'] = GLDN_COLS;
+      XLSX.utils.book_append_sheet(wb, ws0, '广联达导入');
 
-    var gld = buildGldSheet(res.items, res.bid.prices, true);
-    var ws1 = XLSX.utils.aoa_to_sheet(gld.rows);
-    ws1['!cols'] = GLD_COLS;
-    XLSX.utils.book_append_sheet(wb, ws1, '清单定额报价表');
+      var gld = buildGldSheet(res.items, res.bid.prices, true);
+      var ws1 = XLSX.utils.aoa_to_sheet(gld.rows);
+      ws1['!cols'] = GLD_COLS;
+      XLSX.utils.book_append_sheet(wb, ws1, '清单定额报价表');
+    }
 
-    var jj = buildJjSheet(res.items, res.bid.prices, {});
-    var wsj = XLSX.utils.aoa_to_sheet(jj.rows);
-    wsj['!cols'] = jj.cols;
-    XLSX.utils.book_append_sheet(wb, wsj, '建经报价表');
+    if (fmt !== 'gld') {
+      var jj = buildJjSheet(res.items, res.bid.prices, {});
+      var wsj = XLSX.utils.aoa_to_sheet(jj.rows);
+      wsj['!cols'] = jj.cols;
+      XLSX.utils.book_append_sheet(wb, wsj, '建经报价表');
+    }
 
     var sm = buildSummarySheet(res.items, res.bid.prices);
     var ws2 = XLSX.utils.aoa_to_sheet(sm);
     ws2['!cols'] = [{ wch: 8 }, { wch: 14 }, { wch: 34 }, { wch: 11 }, { wch: 42 }, { wch: 46 }, { wch: 8 }, { wch: 12 }, { wch: 13 }, { wch: 15 }, { wch: 9 }];
     XLSX.utils.book_append_sheet(wb, ws2, '清单汇总');
 
-    XLSX.writeFile(wb, '投标文件_' + res.prof.label + '_' + today() + '.xlsx');
+    var tag = fmt === 'gld' ? '广联达' : (fmt === 'jj' ? '建经' : '广联达建经');
+    XLSX.writeFile(wb, '投标文件_' + res.prof.label + '_' + tag + '_' + today() + '.xlsx');
   }
 
   /* ---------- 导出 2：参考报价文件 ---------- */
