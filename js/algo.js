@@ -285,7 +285,11 @@
     }
     // 特征修正：材质/品牌/工艺关键词对价格的微调
     var f = featureFactor(item.feature);
-    return { price: price * f, quota: quota, quotaName: quotaName, hit: hit, factor: f };
+    return { price: price * f, quota: quota, quotaName: quotaName, hit: hit, factor: f,
+      matName: (mr.rule && mr.rule.matName) || '', matPrice: (mr.rule && mr.rule.matPrice) || 0,
+      matUnit: (mr.rule && mr.rule.matUnit) || item.unit, matFactor: 1,
+      quotaUnit: (mr.rule && mr.rule.quotaUnit) || item.unit,
+      quotaFactor: (mr.rule && mr.rule.quotaFactor) || 1 };
   }
 
   function featureFactor(feat) {
