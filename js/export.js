@@ -335,8 +335,8 @@
     if (!c) return '';
     if (c.length >= 12) return c;
     var base = c.length < 9 ? c + new Array(10 - c.length).join('0') : c.slice(0, 9);
-    seqMap[c] = (seqMap[c] || 0) + 1;
-    return base + pad3(seqMap[c]);
+    seqMap[base] = (seqMap[base] || 0) + 1;
+    return base + pad3(seqMap[base]);
   }
 
   function gldKindOf(it) {
