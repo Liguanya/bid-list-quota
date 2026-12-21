@@ -62,16 +62,16 @@
     },
     {
       key: 'deco', name: '装修', icon: '🎨',
-      desc: '楼地面、墙柱面、天棚、幕墙、隔断与油漆涂料按构造做法逐层套用定额，主材按面层材料取价。图纸说明 + 营造做法表 + 工程量表三窗联动，40 条规则自动匹配清单与定额，地砖按板块周长七档取子目。',
-      chips: ['三窗联动', '构造做法逐层', '周长七档'],
+      desc: '照搬招标清单：A 序号 / B 清单编码 / C 项目名称 / D 项目特征 / E 计量单位 / F 工程量六列原样保留，只套定额子目与主材单价。Excel 上传或 Tab 直接粘贴均可；楼地面、墙柱面、天棚、幕墙、隔断按构造做法逐层套定额，地砖按板块周长七档取子目。',
+      chips: ['清单原样照搬', '只套定额组价', '构造做法逐层'],
       bidNote: '装修清单', palNote: '装修陪标', noPal: true,
-      /* 装修是三窗口交互（图纸说明 + 营造做法表 + 工程量表），与 work.html 单表清单
-         不同，故走独立工作台：装修站统一托管在造价门户同域子目录
+      /* 装修与 work.html 单表清单的差别：除清单外还带图纸说明 / 营造做法表两个
+         可选输入（有则做法更准），故走独立工作台。装修站统一托管在造价门户同域子目录
          https://liguanya.github.io/jidian-list-system/deco/ 。
          GitHub Pages 的 user site 与 project site 同属 https://liguanya.github.io
          一个 origin，localStorage 共享，因此 deco_qty_payload 可直接透传，
-         工程量与做法无需重录。?mode=tb 让装修站切到投标模式（保留原清单、不输出
-         清单编码与项目特征）。 */
+         清单无需重录。?mode=tb 让装修站切到投标模式：清单窗口提到最前、按广联达
+         六列口径接收清单、清单编码与项目特征原样保留。 */
       externalUrl: 'https://liguanya.github.io/jidian-list-system/deco/?mode=tb'
     },
     {

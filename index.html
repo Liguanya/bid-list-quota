@@ -10,7 +10,7 @@
 <script>
 /* 构建自愈：本地缓存与线上版本不一致时自动带版本参数重载一次 */
 (function () {
-  var BUILD = '20261221a';
+  var BUILD = '20261221b';
   window.__BUILD__ = BUILD;
   try {
     fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
@@ -172,6 +172,6 @@
 <div class="toast" id="toast"></div>
 
 <script src="js/auth.js?v=20261218a"></script>
-<script src="portal.js?v=20261221"></script>
+<script src="portal.js?v=20261221b"></script>
 </body>
 </html>
