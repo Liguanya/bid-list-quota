@@ -1,9 +1,911 @@
-/* 天津市工程造价信息 2026年 1-10 期 材料价格（自动提取自官方期刊扫描件 OCR）
+/* 天津市工程造价信息 2026年 1-11 期 材料价格（自动提取自官方期刊扫描件 OCR）
  * 口径：除税价（中间价÷1.13）；钢管由吨价按 GB/T3091 理论重量折算元/m；电线由 km 价折算元/m
- * 数据源：天津工程造价信息 2026年第1-10期「市场价格」栏目（水暖材料/电气材料/电缆）
+ * 数据源：天津工程造价信息 2026年第1-11期「市场价格」栏目（水暖材料/电气材料/电缆）
  * official=官方中间价；est=中间价被装订裁切，按参考高/低价几何平均估算
  */
 window.TJ_PERIODS_2026 = [
+ {
+  "period": "2026-11",
+  "label": "2026年第11期（11月）",
+  "castWater": {
+   "80": 87.41,
+   "100": 91.54,
+   "150": 114.65,
+   "200": 153.2,
+   "250": 198.44,
+   "300": 295.51,
+   "400": 361.71,
+   "500": 507.88
+  },
+  "castDrain": {
+   "75": 11.39,
+   "100": 13.12,
+   "150": 21.11
+  },
+  "weld": {
+   "15": 4.01,
+   "20": 5.22,
+   "25": 7.7,
+   "32": 9.96,
+   "40": 12.13,
+   "50": 15.5,
+   "65": 20.93,
+   "80": 26.3,
+   "100": 33.44,
+   "125": 47.2,
+   "150": 55.91
+  },
+  "galv": {
+   "15": 5.43,
+   "20": 6.95,
+   "25": 10.03,
+   "32": 12.71,
+   "40": 15.57,
+   "50": 19.58,
+   "65": 26.23,
+   "80": 32.93,
+   "100": 42.5,
+   "125": 61.06,
+   "150": 72.58
+  },
+  "ppr": {
+   "20": 5.99,
+   "25": 8.88,
+   "32": 13.5,
+   "40": 21.54,
+   "50": 34.88,
+   "63": 55.24,
+   "75": 78.85,
+   "90": 113.79,
+   "110": 171.65
+  },
+  "pe": {
+   "20": 4.33,
+   "25": 5.94,
+   "32": 9.11,
+   "40": 14.12,
+   "50": 21.97,
+   "75": 46.2,
+   "110": 102.3
+  },
+  "pvcDrain": {
+   "50": 8.14,
+   "75": 16.3,
+   "100": 22.25,
+   "150": 45.94
+  },
+  "composite": {
+   "15": 17.84,
+   "20": 23.35,
+   "25": 33.12,
+   "32": 42.42,
+   "40": 51.72,
+   "50": 68.01,
+   "65": 92.44,
+   "80": 110.41
+  },
+  "bridge": {
+   "100x50": 40.8,
+   "100x75": 47.71,
+   "100x100": 52.88,
+   "150x100": 66.64,
+   "200x100": 80.15,
+   "200x150": 110.62,
+   "300x100": 138.81,
+   "300x150": 156.58,
+   "400x100": 164.16,
+   "400x150": 203.73,
+   "400x200": 233.96,
+   "500x100": 245.06,
+   "500x200": 258.07,
+   "600x100": 279.69,
+   "800x200": 343.57
+  },
+  "wire": {
+   "BVR|1x0.75": 0.91,
+   "BVR|1x1.5": 1.81,
+   "BVR|1x2.5": 2.83,
+   "BVR|1x4": 4.28,
+   "BVR|1x6": 6.34,
+   "BVR|1x35": 35.06,
+   "BVV|3x2.5": 9.06,
+   "BVV|3x4": 13.64,
+   "BV|1x1.5": 1.63,
+   "BV|1x6": 5.8,
+   "BV|1x16": 15.81,
+   "BV|1x35": 31.7,
+   "BV|1x70": 70.96,
+   "BV|1x120": 116.33,
+   "BV|1x150": 143.57,
+   "RVS|1x2": 2.61,
+   "RVS|2x0.3": 1.0,
+   "RVS|2x0.4": 1.19,
+   "RVS|2x0.5": 1.41,
+   "RVS|2x0.7": 1.85,
+   "RVS|2x1.5": 3.69
+  },
+  "cable": [
+   {
+    "model": "YJV",
+    "spec": "3x10",
+    "price": 40.48,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x10+2x6",
+    "price": 62.09,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x120",
+    "price": 406.54,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x120+2x70",
+    "price": 551.08,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x150",
+    "price": 495.29,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x16",
+    "price": 64.29,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x16+2x10",
+    "price": 92.43,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x185",
+    "price": 622.96,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x185+2x95",
+    "price": 831.45,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x2.5",
+    "price": 14.67,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x2.5+2x1.5",
+    "price": 17.12,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x240",
+    "price": 817.15,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x240+2x120",
+    "price": 1072.34,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x25",
+    "price": 93.86,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x25+2x16",
+    "price": 134.74,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x35",
+    "price": 129.44,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x35+2x16",
+    "price": 170.84,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x4",
+    "price": 20.49,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x4+2x2.5",
+    "price": 25.61,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x50",
+    "price": 175.31,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x6+2x4",
+    "price": 38.59,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x70",
+    "price": 234.73,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x70+2x35",
+    "price": 303.71,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x95",
+    "price": 316.37,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "3x95+2x50",
+    "price": 434.27,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x1.5",
+    "price": 11.22,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x10",
+    "price": 50.55,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x10+1x6",
+    "price": 65.15,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x120",
+    "price": 531.47,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x120+1x70",
+    "price": 611.13,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x150+1x70",
+    "price": 733.19,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x16",
+    "price": 80.47,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x16+1x10",
+    "price": 98.28,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x185",
+    "price": 807.15,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x2.5",
+    "price": 14.49,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x240",
+    "price": 1044.06,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x240+1x120",
+    "price": 1187.29,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x25",
+    "price": 122.61,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x25+1x16",
+    "price": 140.03,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x35",
+    "price": 159.43,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x35+1x16",
+    "price": 180.78,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x4",
+    "price": 19.99,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x4+1x2.5",
+    "price": 29.25,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x50",
+    "price": 252.41,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x50+1x25",
+    "price": 252.47,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x6+1x4",
+    "price": 39.09,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x70",
+    "price": 321.13,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x70+1x35",
+    "price": 350.18,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x95",
+    "price": 402.32,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "4x95+1x50",
+    "price": 484.36,
+    "src": "info"
+   },
+   {
+    "model": "YJV",
+    "spec": "5x1.5",
+    "price": 18.49,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "5x10",
+    "price": 69.3,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "5x150",
+    "price": 804.24,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "5x25",
+    "price": 157.32,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "5x50",
+    "price": 290.56,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "5x6",
+    "price": 39.8,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "5x70",
+    "price": 397.89,
+    "src": "est"
+   },
+   {
+    "model": "YJV",
+    "spec": "5x95",
+    "price": 532.45,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x1.5",
+    "price": 14.5,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x10+2x6",
+    "price": 68.92,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x120",
+    "price": 487.97,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x150",
+    "price": 515.05,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x150+2x70",
+    "price": 700.31,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x16",
+    "price": 74.5,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x16+2x10",
+    "price": 98.48,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x185",
+    "price": 690.46,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x185+2x95",
+    "price": 902.32,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x2.5+2x1.5",
+    "price": 29.35,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x240",
+    "price": 882.44,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x240+2x120",
+    "price": 1154.11,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x25+2x16",
+    "price": 140.93,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x300+2x150",
+    "price": 1444.95,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x35",
+    "price": 144.5,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x35+2x16",
+    "price": 184.53,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x4",
+    "price": 23.61,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x4+2x2.5",
+    "price": 32.42,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x50",
+    "price": 191.49,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x50+2x25",
+    "price": 251.15,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x6",
+    "price": 32.78,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x6+2x4",
+    "price": 47.77,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x70",
+    "price": 280.14,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "3x95+2x50",
+    "price": 475.57,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x1.5",
+    "price": 16.29,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x10",
+    "price": 55.6,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x10+1x6",
+    "price": 72.52,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x120",
+    "price": 523.23,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x120+1x70",
+    "price": 647.08,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x150",
+    "price": 691.16,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x150+1x70",
+    "price": 783.45,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x16",
+    "price": 93.69,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x16+1x10",
+    "price": 111.41,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x185",
+    "price": 882.95,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x185+1x95",
+    "price": 1007.37,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x2.5",
+    "price": 20.9,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x2.5+1x1.5",
+    "price": 28.67,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x240",
+    "price": 1116.24,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x240+1x120",
+    "price": 1320.42,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x25",
+    "price": 139.29,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x25+1x16",
+    "price": 154.03,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x4",
+    "price": 29.3,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x4+1x2.5",
+    "price": 34.58,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x6",
+    "price": 42.1,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x6+1x4",
+    "price": 49.19,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x70",
+    "price": 345.28,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x70+1x35",
+    "price": 371.48,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "4x95+1x50",
+    "price": 531.49,
+    "src": "info"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x10",
+    "price": 78.32,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x120",
+    "price": 716.09,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x150",
+    "price": 872.44,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x16",
+    "price": 117.99,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x185",
+    "price": 1103.33,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x2.5",
+    "price": 22.35,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x240",
+    "price": 1389.88,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x25",
+    "price": 170.5,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x35",
+    "price": 227.42,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x4",
+    "price": 35.08,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x50",
+    "price": 337.84,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x6",
+    "price": 41.07,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x70",
+    "price": 332.41,
+    "src": "est"
+   },
+   {
+    "model": "YJV22",
+    "spec": "5x95",
+    "price": 545.71,
+    "src": "est"
+   }
+  ],
+  "valve": {
+   "globe": {
+    "25": 124.73,
+    "32": 195.19,
+    "50": 357.3,
+    "65": 485.45,
+    "100": 697.04,
+    "125": 948.42,
+    "150": 1314.75,
+    "200": 2160.54
+   },
+   "gate": {
+    "15": 13.66,
+    "20": 16.91,
+    "25": 20.7,
+    "40": 40.11,
+    "50": 57.0
+   },
+   "butterfly": {
+    "50": 119.0,
+    "65": 133.49,
+    "80": 157.45,
+    "100": 184.39,
+    "125": 248.35,
+    "150": 292.66,
+    "200": 708.49,
+    "250": 906.08,
+    "300": 1188.55,
+    "350": 1493.95,
+    "400": 2726.38,
+    "450": 3480.93
+   },
+   "balance": {
+    "15": 113.02,
+    "25": 162.75,
+    "32": 246.46,
+    "50": 415.44,
+    "65": 492.85,
+    "80": 674.78,
+    "125": 1138.5,
+    "200": 2372.56
+   },
+   "strainer": {
+    "15": 27.88,
+    "20": 31.42,
+    "25": 40.46,
+    "32": 74.98,
+    "40": 104.01,
+    "50": 125.5,
+    "65": 164.71,
+    "80": 228.42,
+    "100": 314.51,
+    "125": 437.42,
+    "150": 683.41,
+    "200": 1348.84,
+    "250": 1905.8,
+    "300": 2653.61
+   }
+  }
+ },
  {
   "period": "2026-10",
   "label": "2026年第10期（10月）",

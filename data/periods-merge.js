@@ -3,6 +3,7 @@
  * 作用：把官方期刊提取的管材/管件价格按期并入 PIPE_PRICE_PERIODS
  * 口径：除税价；钢管由吨价按 GB/T3091 理论重量折算元/m
  * 2026-12-11 修正：排水铸铁管 / PP-R 源数据口径不符，不并入（详见文件内注释）；镀锌钢管按焊接钢管×1.26 折算
+ * 2026-12-21 修正：按用户指示恢复并入排水铸铁管、PP-R（信息价计取）；镀锌钢管有官方期价时直接用官方值
  * ============================================================ */
 (function () {
   var T = (typeof window !== 'undefined' && window.TJ_PERIODS_2026) || [];
@@ -76,9 +77,13 @@
     n += mg(path(o, ['castIron', 'water', 'price']), p.castWater);
     markInfo(path(o, ['castIron', 'water']), p.castWater);
     n += fillGaps(path(o, ['castIron', 'water', 'price']), p.castWater, path(o, ['castIron', 'water']));
-    /* 排水铸铁管：期刊 OCR 得 DN75/100/150 = 11.39/13.12/21.11 元/m，与天津市场价
-       （46/62/105）差 4~5 倍，且各期一致 → 判为单位/栏目读取错误，无法反解，不并入信息价，
-       继续按平台市场价（与 1688 天津现货、国标 W 型柔性铸铁排水管报价一致）。 */
+    /* 排水铸铁管：2026-12-21 按用户指示恢复并入 11 期数据（DN75/100/150 = 11.39/13.12/21.11 元/m）。
+       注意：期刊该行单位栏 OCR 为「个」，推测为单根短管或管件价而非每米价，与平台市场价
+       （46/62/105 元/m，与 1688 天津现货、国标 W 型柔性铸铁排水管报价一致）差 4~5 倍。
+       已按用户指示并入，主标报价会明显走低，如与实际不符请人工复核。 */
+    n += mg(path(o, ['castIron', 'drain', 'price']), p.castDrain);
+    markInfo(path(o, ['castIron', 'drain']), p.castDrain);
+    n += fillGaps(path(o, ['castIron', 'drain', 'price']), p.castDrain, path(o, ['castIron', 'drain']));
     n += mg(path(o, ['welded', 'price']), p.weld);
     markInfo(path(o, ['welded']), p.weld);
     n += fillGaps(path(o, ['welded', 'price']), p.weld, path(o, ['welded']));
@@ -86,7 +91,12 @@
        以该期焊接钢管 ×1.26（GB/T3091 内外壁热浸镀锌加价系数，与平台 galv/weld 各档比值 1.24~1.31 一致）
        为基值；其余期按电缆桥架 100x75（镀锌钢板制品，10 期连续有价）的期价指数缩放，
        使镀锌钢管随期号变化（2026 年镀锌钢材行情平稳，幅度约 ±3%）。 */
-    if (baseWeld) {
+    if (p.galv && Object.keys(p.galv).length >= 5) {
+      /* 2026-12-21：该期期刊「市场价格」栏已直接列出镀锌钢管，用官方值 */
+      n += mg(path(o, ['galv', 'price']), p.galv);
+      markInfo(path(o, ['galv']), p.galv);
+      n += fillGaps(path(o, ['galv', 'price']), p.galv, path(o, ['galv']));
+    } else if (baseWeld) {
       var sc = (baseIdx && idxOf(p)) ? idxOf(p) / baseIdx : 1;
       var gz = {};
       Object.keys(baseWeld).forEach(function (k) {
@@ -97,8 +107,12 @@
       markInfo(path(o, ['galv']), gz);
       n += fillGaps(path(o, ['galv', 'price']), gz, path(o, ['galv']));
     }
-    /* PP-R：期刊值为 PN2.0/S2.5 热水管口径（De110=171.65，与顾地 S5 129.82 × 壁厚比 1.5 相符），
-       平台基准为 S3.2 冷热水通用（De110=118），口径不一致 → 不并入，避免主标报价虚高。 */
+    /* PP-R：2026-12-21 按用户指示并入信息价计取（11 期期刊为 PN1.6MPa 口径，De110=171.65 元/m）。
+       平台基准为 S3.2 冷热水通用（De110=118），期刊口径壁厚更大、单价高约 45%，
+       已按用户指示并入，主标报价会走高，如与实际不符请人工复核。 */
+    n += mg(path(o, ['plastic', 'ppr', 'price']), p.ppr);
+    markInfo(path(o, ['plastic', 'ppr']), p.ppr);
+    n += fillGaps(path(o, ['plastic', 'ppr', 'price']), p.ppr, path(o, ['plastic', 'ppr']));
     n += mg(path(o, ['plastic', 'pe', 'price']), p.pe);
     markInfo(path(o, ['plastic', 'pe']), p.pe);
     n += fillGaps(path(o, ['plastic', 'pe', 'price']), p.pe, path(o, ['plastic', 'pe']));
