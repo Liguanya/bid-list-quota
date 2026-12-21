@@ -17,6 +17,7 @@
     intell: { c: '#7b5ea7', soft: '#f1ecf8', line: '#ddd2ee', dark: '#63498a', glow: 'rgba(123,94,167,.32)' },
     build:  { c: '#4a7c59', soft: '#ecf4ee', line: '#cfe3d5', dark: '#3a6246', glow: 'rgba(74,124,89,.32)' },
     struct: { c: '#78716c', soft: '#f2f0ee', line: '#ddd8d4', dark: '#5d5754', glow: 'rgba(120,113,108,.32)' },
+    deco:   { c: '#a1662f', soft: '#faf2e9', line: '#ecdcc8', dark: '#7d4e23', glow: 'rgba(161,102,47,.32)' },
     price:  { c: '#1a5e63', soft: '#e9f3f4', line: '#c9dfe1', dark: '#0d3d44', glow: 'rgba(26,94,99,.32)' },
     doc:    { c: '#8697a0', soft: '#f4f7f8', line: '#e3ebee', dark: '#6b7c85', glow: 'rgba(134,151,160,.24)' }
   };
@@ -60,6 +61,20 @@
       bidNote: '建筑清单', palNote: '建筑陪标'
     },
     {
+      key: 'deco', name: '装修', icon: '🎨',
+      desc: '楼地面、墙柱面、天棚、幕墙、隔断与油漆涂料按构造做法逐层套用定额，主材按面层材料取价。图纸说明 + 营造做法表 + 工程量表三窗联动，40 条规则自动匹配清单与定额，地砖按板块周长七档取子目。',
+      chips: ['三窗联动', '构造做法逐层', '周长七档'],
+      bidNote: '装修清单', palNote: '装修陪标', noPal: true,
+      /* 装修是三窗口交互（图纸说明 + 营造做法表 + 工程量表），与 work.html 单表清单
+         不同，故走独立工作台：装修站统一托管在造价门户同域子目录
+         https://liguanya.github.io/jidian-list-system/deco/ 。
+         GitHub Pages 的 user site 与 project site 同属 https://liguanya.github.io
+         一个 origin，localStorage 共享，因此 deco_qty_payload 可直接透传，
+         工程量与做法无需重录。?mode=tb 让装修站切到投标模式（保留原清单、不输出
+         清单编码与项目特征）。 */
+      externalUrl: 'https://liguanya.github.io/jidian-list-system/deco/?mode=tb'
+    },
+    {
       key: 'struct', name: '结构', icon: '🔩',
       desc: '与建筑同母本，结构构件专项规则复用：柱墙梁板、楼梯、现浇钢筋、钢结构与构筑物，清单与定额口径完全一致。',
       chips: ['同母本', '构件专项', '混凝土·钢筋'],
@@ -76,15 +91,15 @@
         return {
           prof: p.key, icon: p.icon, name: p.name + '智能组价',
           desc: p.desc, chips: p.chips, status: 'online',
-          url: 'work.html?mode=bid&prof=' + p.key,
-          btn: '进入平台 →', tag: p.bidNote
+          url: p.externalUrl || ('work.html?mode=bid&prof=' + p.key),
+          btn: p.externalUrl ? '进入装修工作台 →' : '进入平台 →', tag: p.bidNote
         };
       })
     },
     pal: {
       title: '陪标文件智能生成',
       desc: '以主标为基准，按份差异化换定额 + 人工调差，总价精准落位',
-      cards: PROFS.map(function (p) {
+      cards: PROFS.filter(function (p) { return !p.noPal; }).map(function (p) {
         return {
           prof: p.key, icon: p.icon, name: p.name + '陪标生成',
           desc: '沿用现有陪标页面与全部规则：以主标报价为基准，随机替换可换定额、逐行人工调差，使每份合价合计精准等于该份目标总价；输出陪标报价表与复核表。',
